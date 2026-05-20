@@ -1,0 +1,96 @@
+{
+  "_comment": "Settings template for enabling the multi_agent hooks under Auggie / Augment Code. Copy the `hooks` block into your .augment/settings.json (per-project, recommended) or ~/.augment/settings.json (global). Three hooks are registered: (1) failure-tracker.py — doc-first retry contract for launch-process failures AND file-write failures (see scripts/hooks/README.md §17, coding-standards.md §17); (2) session-shepherd.py — post-Phase-4 review-context session continuity for /code-review (see coding-standards.md §18); (3) PostToolUse:save-file|str-replace-editor matcher feeding failure-tracker.py for per-(tool,path) retry counting on file writes. In Auggie, tool failures are signaled on PostToolUse via a non-empty `tool_error` field in the stdin payload — there is no separate PostToolUseFailure event, so both pre- and post-tool-use registrations point at the same script. Path-based recursion exclusion (.shepherd/, .failure-tracker/, .augment/state/) lives inside failure-tracker.py — Auggie matchers are regex on tool_name only. Also add these to .gitignore: '.augment/.failure-tracker/' and '.augment/.shepherd/' (per-session state files).",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "launch-process",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 $HOME/.augment/scripts/hooks/failure-tracker.py",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 $HOME/.augment/scripts/hooks/session-shepherd.py",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 $HOME/.augment/scripts/hooks/session-shepherd.py",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 $HOME/.augment/scripts/hooks/session-shepherd.py",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 $HOME/.augment/scripts/hooks/session-shepherd.py",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "_comment": "launch-process matcher feeds failure-tracker.py for the §17 doc-first retry ladder. Auggie surfaces tool failure via a non-empty `tool_error` field in the PostToolUse stdin payload — there is no separate PostToolUseFailure event. The script reads tool_error to record failures and decides whether to nudge / block at the next PreToolUse.",
+        "matcher": "launch-process",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 $HOME/.augment/scripts/hooks/failure-tracker.py",
+            "timeout": 5
+          }
+        ]
+      },
+      {
+        "_comment": "Regex matcher covering review_save_session, review_store_artifact, and review_clear_artifacts. MCP tool names may be surfaced bare (`review_save_session`) or prefixed (`mcp__review-context__review_save_session`) by the Auggie MCP bridge; the script normalizes both forms. If your harness matches bare names only, the alternation here still catches them.",
+        "matcher": "(mcp__review-context__)?review_(save_session|store_artifact|clear_artifacts|resume_session|prepare_board_context|normalize_plans|build_persona_digests)",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 $HOME/.augment/scripts/hooks/session-shepherd.py",
+            "timeout": 5
+          }
+        ]
+      },
+      {
+        "_comment": "PostToolUse on save-file|str-replace-editor feeds failure-tracker.py. PostToolUse cannot prevent the write (file is already on disk) but `{decision:'block', reason:...}` round-trips the failure message back to the model on the next turn. The script enforces (1) path-based recursion exclusion (.shepherd/, .failure-tracker/, .augment/state/) — the matcher field is regex on tool_name only, so path exclusion lives in the script; (2) per-(tool, target_path) retry counting so unrelated edits to the same file don't trip the §17 ladder against a launch-process counter, and unrelated edits to different files don't share a counter. 30s timeout for file-scoped lint/type slices — defaults to 10min upstream which is unsafe for the write-loop.",
+        "matcher": "save-file|str-replace-editor",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 $HOME/.augment/scripts/hooks/failure-tracker.py",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  }
+}

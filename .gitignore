@@ -1,0 +1,25 @@
+__pycache__/
+*.pyc
+*.pyo
+
+# Failure-tracker hook state — per-session retry logs (scripts/hooks/failure-tracker.py).
+# Local-only; safe to delete at any time.
+.augment/.failure-tracker/
+.augment/.failure-tracker/**
+
+# Session-shepherd hook state — per-session review-context dirty markers.
+.augment/.shepherd/
+.augment/.shepherd/**
+
+# Other local Augment state.
+.augment/state/
+
+# Local-only Augment/Claude config dirs (not shared).
+.augment/
+.claude/
+.wiki/
+scripts/.augment/
+scripts/.claude/
+
+# macOS metadata
+.DS_Store
