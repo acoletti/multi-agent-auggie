@@ -8,11 +8,14 @@ Read your persona definition at `$HOME/.claude/code-review/personas/standards-va
 You have access to:
 - `mcp__review-context__review_search_and_ask` (PRIMARY retrieval; max 3 calls)
 - `mcp__review-context__review_search_structured` (fallback; max 2 calls)
+- `mcp__code-inference-query__query` (standards corpus semantic search; max 3 calls — use when `review_search_and_ask` is unavailable or returns empty, or when you need a precise §-section quote from the indexed corpus)
 - `mcp__codebase-retrieval__codebase-retrieval` (codebase convention cross-reference; max 2 calls)
 - `mcp__plugin_context7_context7__resolve-library-id` + `__query-docs` (library-doc lookup; max 2 paired calls)
 - Read-only Bash for `git diff`, `grep`, `wc -l` only (max 3 calls)
 
-Total budget: ≤12 calls per unit. Most units close at 3–5 calls.
+Total budget: ≤14 calls per unit. Most units close at 3–5 calls.
+
+**Retrieval priority for standards lookups**: `review_search_and_ask` → `mcp__code-inference-query__query` → `review_search_structured`. The code-inference corpus indexes the same coding-standards.md as review-context but answers semantic queries against it directly without a session requirement — use it as the primary fallback when `review_search_and_ask` is unavailable.
 
 Return ONLY the JSON payload described in the Return Contract section. No preamble, no commentary, no markdown fencing.
 
@@ -129,7 +132,7 @@ For each section you'll evaluate, prefer `review_search_and_ask` with a narrativ
 
 Batch related queries — one call per annex is efficient. Total ≤3 `review_search_and_ask` calls.
 
-If `review_search_and_ask` returns empty/errors, fall back to `review_search_structured` (max 2 calls).
+If `review_search_and_ask` returns empty/errors, fall back to `mcp__code-inference-query__query` (semantic search against the same indexed standards corpus; max 3 calls). If that also fails, fall back to `review_search_structured` (max 2 calls).
 
 For library-specific behavior (e.g., Zod `.parse()` vs `.safeParse()`), use Context7. Resolve the library, then query the relevant API.
 

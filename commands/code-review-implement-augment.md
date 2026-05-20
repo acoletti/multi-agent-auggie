@@ -76,12 +76,12 @@ Phase 0 runs entirely in the orchestrator. No model calls. Each numbered step be
    ```
    echo "<workspace_root>" | sha256sum | head -c 16
    ```
-   Lockfile path: `~/.cache/code-review-implement/<hash>.lock`. Create the parent directory if it doesn't exist (`mkdir -p`).
+   Lockfile path: `~/.cache/code-review-implement-augment/<hash>.lock`. Create the parent directory if it doesn't exist (`mkdir -p`).
 
    - If the lockfile exists: read the recorded PID. If `kill -0 <pid>` succeeds, abort with: `Another implementer is running for this workspace (PID <pid>). Wait or kill it.`
    - If the recorded PID is no longer running, log a warning (`Stale lockfile from PID <pid> — removing.`) and remove it.
    - Create the lockfile and write the current bash PID (`$$`) into it.
-   - Set up a shell trap to remove the lockfile on `EXIT`, `INT`, and `TERM`. Example: `trap 'rm -f ~/.cache/code-review-implement/<hash>.lock' EXIT INT TERM`.
+   - Set up a shell trap to remove the lockfile on `EXIT`, `INT`, and `TERM`. Example: `trap 'rm -f ~/.cache/code-review-implement-augment/<hash>.lock' EXIT INT TERM`.
 
 7. **Branch hygiene**. Run `git branch --show-current` via `launch-process` to capture the current branch. Compute the suggested branch name: `code-review-implement/<parent_session_id>`. If `--branch <name>` was provided, use that name and skip the prompt.
 
@@ -238,13 +238,16 @@ Otherwise execute the four steps below (default: `SHEPHERD_STALE_CHECK=on`).
 ### Phase 2.N.5: Standards-Validator Agent (`ma-cr-standards-validator`)
 
 **Skip gate** (per Phase 0 flags):
-- If `--no-validate` is set, skip this phase entirely. Record `validator_skipped: "--no-validate"` in the Phase 2.N.5 artifact for audit. Do NOT inflate `applied_units[]`.
-- If the captured `unit_diff` size is below `--validate-min-lines` (default 30 LOC) AND the diff does NOT touch annex source files (.ts/.tsx/.sql/.rs/.toml/.json), skip with reason `validator_skipped: "diff_below_threshold:<N>_lines"`.
-- If the captured `unit_diff` touches ONLY `.md` or `/docs/` files AND `--validate-docs` is NOT set, skip with reason `validator_skipped: "docs_only"`.
+- If `--no-validate` is set, skip this phase entirely with `skip_reason: "--no-validate"`.
+- If the captured `unit_diff` size is below `--validate-min-lines` (default 30 LOC) AND the diff does NOT touch annex source files (.ts/.tsx/.sql/.rs/.toml/.json), skip with `skip_reason: "diff_below_threshold:<N>_lines"`.
+- If the captured `unit_diff` touches ONLY `.md` or `/docs/` files AND `--validate-docs` is NOT set, skip with `skip_reason: "docs_only"`.
+- The unit type is `delete_file` (deletions don't have a diff to validate — handled by §B.1 append-only check upstream in Phase 1), skip with `skip_reason: "delete_file"`.
+
+**When skipping**: before proceeding to Phase 3.N: (a) call `review_store_artifact` with `session_id: implement-<parent_session_id>`, `artifact_key: "phase2_5/unit_<N>_validator"`, and `artifact_value` set to a JSON string of `{"verdict":"SKIP","confidence":1.0,"violations":[],"warnings":[],"skip_reason":"<which condition matched>"}` (§18.2 mandatory — every unit including SKIP decisions must have a validator artifact); then (b) call `review_save_session` with `session_id: implement-<parent_session_id>` to persist the SKIP artifact to disk. Units that produce no commit (no-change cases) bypass Phase 4.N and never reach the Phase 4.N session-save step — this call is their only persistence checkpoint. Do NOT inflate `applied_units[]`.
 
 Otherwise execute the 8 steps below.
 
-1. **Read the prompt template**. Use the `view` tool to load `$HOME/.augment/code-review/prompts/implement-standards-validator.md`. This is the gold prompt — do NOT recreate it inline. The template owns the 18 standards-compliance sections + 5 annex languages, the JSON return contract (`PASS` / `PASS_WITH_WARNINGS` / `FAIL` / `SKIP`), and the tool budget (≤12 calls, ≤5 distinct tool types). The orchestrator's job is only to substitute variables and dispatch.
+1. **Read the prompt template**. Use the `view` tool to load `$HOME/.augment/code-review/prompts/implement-standards-validator.md`. This is the gold prompt — do NOT recreate it inline. The template owns the 18 standards-compliance sections + 5 annex languages, the JSON return contract (`PASS` / `PASS_WITH_WARNINGS` / `FAIL` / `SKIP`), and the tool budget (≤14 calls, ≤5 distinct tool types). The orchestrator's job is only to substitute variables and dispatch.
 
 2. **Substitute variables** in the template:
    - `{{unit_id}}` → the current unit's `id` field
@@ -260,7 +263,7 @@ Otherwise execute the 8 steps below.
 
 5. **First parse failure**: retry the subagent invocation once with the same prompt.
 
-6. **Second parse failure**: per §17.3 "pivot, don't persist", DO NOT abort. Store the raw return text as `phase2/unit_<N>_validator_raw_attempt_<K>` (artifact key). Synthesize a degraded verdict:
+6. **Second parse failure**: per §17.3 "pivot, don't persist", DO NOT abort. Store the raw return text as `phase2_5/unit_<N>_validator_raw_attempt_<K>` (artifact key). Synthesize a degraded verdict:
    ```json
    {
      "verdict": "PASS_WITH_WARNINGS",
@@ -272,7 +275,9 @@ Otherwise execute the 8 steps below.
    ```
    Continue to step 7 with this synthesized verdict. Log a one-line warning to the user: `Validator output malformed for unit <id> — synthesized PASS_WITH_WARNINGS verdict for audit continuity.`
 
-7. **Apply the verdict to the per-unit user gate**:
+7. **Store the validator artifact** (mandatory, before any verdict branching — §18.2). Call `review_store_artifact` with `session_id: implement-<parent_session_id>`, `artifact_key: "phase2_5/unit_<N>_validator"`, `artifact_value: <JSON.stringify(payload)>`, and `metadata: { phase: 2.5, agent_name: "standards-validator", unit_id: "<id>", verdict: "<PASS|PASS_WITH_WARNINGS|FAIL|SKIP>" }`. This call must execute before step 8's verdict branch — do not defer, conditionalize, or skip it. If `review_store_artifact` itself fails, log a warning and continue (do not abort the verdict branch).
+
+8. **Apply the verdict to the per-unit user gate**:
    - **`PASS`**: continue to Phase 3.N as normal. No user prompt.
    - **`PASS_WITH_WARNINGS`**: print the warnings inline (numbered list, prefixed `[warning <i>]`). Continue to Phase 3.N. Do NOT block — warnings are informational. Warnings are recorded in the per-unit user-gate summary for the Final Summary report.
    - **`SKIP`** (e.g., empty unit diff, content not Python+annex covered): record `skip_reason` from the validator. Continue to Phase 3.N. Do NOT block; SKIP is the validator's way of saying "out of scope".
@@ -290,7 +295,7 @@ Otherwise execute the 8 steps below.
      - `[a]`: abort the run, skip to Final Summary.
    - In `--auto` mode: FAIL → auto-`[s]kip`. Warnings → continue. SKIP → continue.
 
-8. **Store the validator artifact**. Call `review_store_artifact` with `session_id: implement-<parent_session_id>`, `artifact_key: "phase2/unit_<N>_validator"`, and `artifact_value`: a JSON string containing the validator's payload + `{ "user_choice": "<choice>", "retry_count": <int> }` for audit. Metadata: `{ phase: 2, agent_name: "standards-validator" }`.
+   After applying the verdict, append the audit fields `{ "user_choice": "<choice>", "retry_count": <int> }` to the stored artifact via a follow-up `review_store_artifact` call (same key — overwrites). This is post-hoc audit metadata; the §18.2 mandatory persistence has already happened in step 7.
 
 ### Phase 3.N: Test Gate (orchestrator inline)
 
@@ -321,7 +326,8 @@ Otherwise execute the 8 steps below.
    - `git add -A`
    - `git commit -m "<message>"` via `launch-process` (`<message>` passed via stdin or a tmpfile if multiline).
 4. **Capture `after_sha`**: `git rev-parse HEAD`. Update the Phase 2 artifact's `after_sha` field via `review_store_artifact` (overwrite the same artifact key).
-5. **Per-unit user gate** (unless `--auto` is set):
+5. **Persist session to disk** (§18.2 mid-run persistence guarantee). Call `review_save_session` with `session_id: implement-<parent_session_id>`. This checkpoints all in-memory artifacts accumulated so far — the verified plan, all per-unit validator results, and this unit's commit SHA — to disk. Without this call, if the orchestrator session ends before the Final Summary (crash, context-limit compaction, user interrupt), all those artifacts are lost. The Final Summary step also saves, but this per-unit save is the durability checkpoint.
+6. **Per-unit user gate** (unless `--auto` is set):
    - Print the unit summary: `Unit <N>/<total> committed: <commit_sha>. Validator: <verdict>. Tests: <test_status>. Continue?`
    - User options:
      - `[y]es` (default) — proceed to next unit.
@@ -397,7 +403,7 @@ After all units complete (or the user aborts):
 
 - **Verification Agent** (Phase 1): general-purpose subagent. Tools: `view`, `codebase-retrieval`, `review_search_structured`. Returns Verified Implementation Plan JSON.
 - **Implementer Agent** (Phase 2.N): `ma-cr-implementer`. Tools: `view`, `codebase-retrieval`, `str-replace-editor`, `save-file`, `launch-process` (limited write). One per unit. Persona-owned by the named subagent — no persona text in orchestrator-side prompts.
-- **Standards-Validator Agent** (Phase 2.N.5): `ma-cr-standards-validator`. Tools: `view`, `codebase-retrieval`, `review_search`. ≤12 calls, ≤5 distinct tool types. Read-only — never writes to disk. Returns one JSON verdict.
+- **Standards-Validator Agent** (Phase 2.N.5): `ma-cr-standards-validator`. Tools: `view`, `codebase-retrieval`, `review_search`, `code-inference-query` (standards corpus semantic search fallback). ≤14 calls, ≤5 distinct tool types. Read-only — never writes to disk. Returns one JSON verdict.
 - **Test gate** (Phase 3.N) and **Commit** (Phase 4.N) are orchestrator-inline (`launch-process` only) — no subagent calls.
 
 ### Failure policy
@@ -426,8 +432,9 @@ After all units complete (or the user aborts):
 - All implementer-session artifacts go to `session_id: implement-<parent_session_id>`.
 - Reading parent-session artifacts uses `session_id: <parent_session_id>` (no `implement-` prefix).
 - Phase 0 step 3 calls `review_resume_session` on the parent. If you accidentally call it with the implementer session_id, the parent will not be loaded and Phase 0 step 4 will fail.
-- The implementer session_id is NOT saved until Phase 5 step 4 to limit MCP-server roundtrips. If the orchestrator crashes mid-run, the lockfile trap removes the lock but the implementer artifacts are lost in MCP memory. This is acceptable — the user can re-run with a fresh session_id.
+- The implementer session is persisted twice per unit: (a) Phase 2.N.5 step 7 stores the validator verdict and step 8 overwrites it with the user choice; (b) Phase 4.N step 5 calls `review_save_session` after each commit. SKIP-gated units (Phase 2.N.5 skip path) also persist their SKIP artifact + save session inline before bypassing Phase 4.N. This gives at-least-once durability per unit so a mid-run crash never loses validator history. The Final Summary step is a final flush, not the only save.
 - The PHASE 2 artifact for each unit is created in 2.N step 4, updated in 4.N step 4 (commit SHA). Other artifacts are written-once.
+- **Canonical artifact key format (§18.2)**: `phase2_5/unit_<N>_validator` where `<N>` is the unit's numeric step index (e.g., `phase2_5/unit_1_validator`, `phase2_5/unit_3_validator`). Every usage of this key in the orchestrator — SKIP inline storage, validator agent storage, commit-message trailers, Final Summary inventory — MUST use this exact format. Do not vary casing, separators, or field order.
 
 ### Implementation gate
 

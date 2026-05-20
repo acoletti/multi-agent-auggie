@@ -95,15 +95,16 @@ RECURSION_PATH_SEGMENTS = (
     "/.augment/state/",
 )
 
-# Lockfile path for /code-review-implement workflow detection. When the orchestrator is
-# running a /code-review-implement session, the Phase 2.N.5 standards-validator agent
-# (spec compliance) and Phase 3.N test runner (project tests) own validation. This hook
-# would otherwise double-fire: hook validates .py syntax → standards-validator checks
-# spec → tests run. The hook adds ~0 value inside the workflow and risks aliasing the
-# bash-bucket pytest counter across Phase 2.N implementer + Phase 3.N test runner.
-# Lockfile signal is exact: created by /code-review-implement Phase 0 step 6
-# (commands/code-review-implement.md L48–L57), removed on EXIT trap (L57).
-IMPLEMENT_LOCKFILE_DIR = pathlib.Path.home() / ".cache" / "code-review-implement"
+# Lockfile path for /code-review-implement-augment workflow detection. When the
+# orchestrator is running a /code-review-implement-augment session, the Phase 2.N.5
+# standards-validator agent (spec compliance) and Phase 3.N test runner (project tests)
+# own validation. This hook would otherwise double-fire: hook validates .py syntax →
+# standards-validator checks spec → tests run. The hook adds ~0 value inside the
+# workflow and risks aliasing the launch-process-bucket pytest counter across Phase 2.N
+# implementer + Phase 3.N test runner. Lockfile signal is exact: created by
+# /code-review-implement-augment Phase 0 step 6
+# (commands/code-review-implement-augment.md), removed on EXIT trap.
+IMPLEMENT_LOCKFILE_DIR = pathlib.Path.home() / ".cache" / "code-review-implement-augment"
 
 # File extensions the PostToolUse:save-file|str-replace-editor validator inspects. Other
 # extensions return 0 (validator-skip). Keep this set TINY — the 30s timeout is for
@@ -161,16 +162,16 @@ def _tool_bucket(tool_name: str) -> str | None:
 
 
 def _is_inside_implement_workflow(project_dir: str) -> bool:
-    """Return True if a live `/code-review-implement` lockfile exists for this workspace.
+    """Return True if a live `/code-review-implement-augment` lockfile exists for this workspace.
 
-    Lockfile path:  ~/.cache/code-review-implement/<sha256(project_dir)[:16]>.lock
-    Created by:     commands/code-review-implement.md Phase 0 step 6
-    Lifetime:       shell trap removes it on EXIT/INT/TERM (L57)
+    Lockfile path:  ~/.cache/code-review-implement-augment/<sha256(project_dir)[:16]>.lock
+    Created by:     commands/code-review-implement-augment.md Phase 0 step 6
+    Lifetime:       shell trap removes it on EXIT/INT/TERM
 
     A STALE lockfile (PID is not alive) does NOT count as in-workflow — Auggie's
     PostToolUse hook should still validate normal-session writes even if a previous
-    `/code-review-implement` crashed mid-run. The next pre-flight cleans up the stale
-    file (commands/code-review-implement.md L55).
+    `/code-review-implement-augment` crashed mid-run. The next pre-flight cleans up the
+    stale file.
     """
     if not project_dir:
         return False

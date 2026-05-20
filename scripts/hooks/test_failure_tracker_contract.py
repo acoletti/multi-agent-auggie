@@ -429,19 +429,19 @@ class LaunchProcessRegressionTests(unittest.TestCase):
 
 
 class ImplementWorkflowLockfileTests(unittest.TestCase):
-    """The hook must skip validation when a live /code-review-implement lockfile exists.
+    """The hook must skip validation when a live /code-review-implement-augment lockfile exists.
 
-    Lockfile path: ~/.cache/code-review-implement/<sha256(project_dir)[:16]>.lock
+    Lockfile path: ~/.cache/code-review-implement-augment/<sha256(project_dir)[:16]>.lock
     Lifetime: created in Phase 0 step 6, removed on EXIT trap.
-    Rationale: inside /code-review-implement, Phase 2.N.5 standards-validator and Phase 3.N
-    test runner own validation. Double-validation also risks aliasing the bash-bucket
-    pytest counter across implementer + test runner.
+    Rationale: inside /code-review-implement-augment, Phase 2.N.5 standards-validator and
+    Phase 3.N test runner own validation. Double-validation also risks aliasing the
+    launch-process-bucket pytest counter across implementer + test runner.
     """
 
     @staticmethod
     def _lockfile_path(home: pathlib.Path, project_dir: pathlib.Path) -> pathlib.Path:
         h = hashlib.sha256(str(project_dir).encode()).hexdigest()[:16]
-        return home / ".cache" / "code-review-implement" / f"{h}.lock"
+        return home / ".cache" / "code-review-implement-augment" / f"{h}.lock"
 
     def test_live_lockfile_skips_edit_validator(self):
         """Live lockfile → PostToolUse:save-file on syntactically broken .py must NOT block."""
@@ -528,7 +528,7 @@ class ImplementWorkflowLockfileTests(unittest.TestCase):
             project.mkdir()
             home = pathlib.Path(td) / "home"
             home.mkdir()
-            # Deliberately do NOT create .cache/code-review-implement/
+            # Deliberately do NOT create .cache/code-review-implement-augment/
 
             target = project / "broken.py"
             target.write_text("def bad(\n")
