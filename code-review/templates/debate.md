@@ -29,6 +29,17 @@ What did the other agents overlook that your perspective reveals? This could be:
 - A testing gap or edge case
 - A performance, security, or maintainability concern
 
+### 3a. Security & Robustness Sweep
+Applies to every plan including your own. Reuse the coverage-discipline rule from §2/§3 — inventory every instance of a pattern before writing it up. Each item below requires the same `Evidence:` (file:line or quoted snippet) and `Confidence: HIGH|MED|LOW` tags §2/§3 do.
+
+- **Input boundaries**: unvalidated external input reaching a sink (SQL, shell argv, URL/path concatenation, deserialization); unbounded input sizes that enable memory-DoS or ReDoS.
+- **Secrets**: hardcoded credentials; secret values reachable through logs or exception messages; plaintext secret material persisted to disk without permission hardening (e.g., `chmod 600` / dir `700`).
+- **AuthN/AuthZ**: endpoints or actions missing auth checks; privilege boundaries crossed without validation (IDOR, host/target injection into SSH/RPC argv).
+- **Failure handling**: broad `except`/swallowed errors that mask security-relevant failures — distinguish intentional fail-soft convention from defect and cite the convention if intentional; silent audit-trail loss.
+- **Ops exposure**: sensitive data in logs, missing network timeouts, unbounded retries or loops, config that should be externalized rather than hardcoded.
+
+If the change surface has no security-relevant code, state that explicitly in one line and move on — do not manufacture findings.
+
 ### 4. Revised Priorities
 After seeing all plans, has your sense of the right approach changed? State your updated top-3 implementation priorities, noting any shifts from your original plan and why.
 
@@ -69,4 +80,4 @@ If all plans are clean, state that explicitly — but look hard before you decla
 ### 8. Risk Reassessment
 After the debate, what is the single biggest risk across all proposed approaches? Has the debate revealed a risk nobody initially identified?
 
-Keep your debate response under 1200 words. Be direct. Engage with specifics, not generalities.
+Keep your debate response under 1400 words. Be direct. Engage with specifics, not generalities.

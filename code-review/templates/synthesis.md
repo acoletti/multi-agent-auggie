@@ -35,16 +35,22 @@ Before including any candidate finding in §II Consensus Findings, §III Resolve
 
 Scale scrutiny to the finding's stated confidence where the debate responses tagged one (`Confidence: HIGH|MED|LOW` — see `debate.md`): HIGH-confidence findings need the strongest surviving evidence to include as-is; MED findings should be hedged in the write-up; LOW-confidence findings should either be dropped or explicitly flagged as low-confidence rather than presented flatly. Do not fabricate certainty the source material doesn't have.
 
+Two additional rules govern the drop/keep decision:
+
+- **Rejection requires evidence**: to drop a finding via the checklist above, cite the concrete contradicting evidence — a file:line reference, framework/stdlib documentation, or an established codebase convention. "Probably fine" is not a rejection basis. When you are genuinely uncertain, KEEP the finding at its stated confidence rather than silently dropping it.
+- **Confidence upgrade**: the checklist filters false positives — it does not cap true positives. If the debate record verifies a LOW or MED finding is real (e.g., two or more agents independently corroborate with consistent evidence, or a HIGH-confidence agent counter-argument fails to contradict the specific evidence), upgrade the confidence tag and note the upgrade briefly in the finding's write-up.
+
 ## Output Structure
 
 Follow this structure exactly:
 
 ### I. Executive Summary (3-5 sentences)
-The single-paragraph assessment: what this change requires, the recommended approach, and the overall confidence level. Use one of these labels: **straightforward implementation**, **moderate complexity with clear path**, **significant complexity requiring careful sequencing**, or **high risk — recommend phased rollout**.
+The single-paragraph assessment: what this change requires, the recommended approach, and the overall confidence level. Use one of these labels: **straightforward implementation**, **moderate complexity with clear path**, **significant complexity requiring careful sequencing**, or **high risk — recommend phased rollout**. Include one sentence comparing the user's stated intent to what the plans actually change — flag scope gaps (intent asked for X, plans deliver less) or scope creep (plans add Y beyond intent).
 
 ### II. Consensus Findings
 Items where 2+ agents agreed (out of four). For each:
 - **Finding**: One-sentence summary
+- **Severity** (defect-class findings only): `CRITICAL | HIGH | MEDIUM | LOW`. Omit for style/priority/roadmap-shape items. List LOW-severity findings compactly at the end of this section, not interleaved.
 - **Supporting Evidence**: Key points from agents that support this finding
 - **Implication**: How this consensus shapes the recommendation
 
@@ -67,6 +73,7 @@ A prioritized, ordered list of implementation steps:
 For each file that needs modification, specify:
 - **File**: Path to the file
 - **Action**: Create / Modify / Delete
+- **Severity** (defect-class fixes only): `CRITICAL | HIGH | MEDIUM | LOW`. Omit for pure feature/refactor work; list LOW-severity fixes compactly at the end of this section.
 - **Summary**: What changes are needed and why
 - **Dependencies**: What must be done before this change
 
