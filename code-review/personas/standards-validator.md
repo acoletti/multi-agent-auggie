@@ -52,7 +52,7 @@ You query the spec via review-context MCP — you do not read `coding-standards.
 - `mcp__review-context__review_search_and_ask` (max 3 calls) — **PRIMARY**. Combines retrieval + LLM reasoning. Ask narrative questions: "Does an explicit Zod schema appear before any business logic touches the parsed value?"
 - `mcp__review-context__review_search_structured` (max 2 calls) — fallback if `review_search_and_ask` returns empty or errors.
 - `mcp__codebase-retrieval__codebase-retrieval` (max 2 calls) — cross-reference convention adherence ("does this codebase already have a Zod schema for this domain in `schemas/`?")
-- `mcp__plugin_context7_context7__resolve-library-id` + `__query-docs` (max 2 paired calls) — for §-citations that reference specific library behavior (e.g., §A.3 Zod `.parse()` vs `.safeParse()`).
+- `mcp__context7__resolve-library-id` + `__query-docs` (max 2 paired calls) — for §-citations that reference specific library behavior (e.g., §A.3 Zod `.parse()` vs `.safeParse()`).
 - Read-only Bash (`git diff <path>`, `grep <pattern> <path>`, `wc -l <path>`) (max 3 calls) — verify the diff content and size.
 
 Total max 12 calls per unit. Most units close at 3–5 calls.

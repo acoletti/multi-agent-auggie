@@ -14,6 +14,8 @@ The orchestrator has provided you with:
 
 Review all provided context carefully before planning. Your proposed solution must not violate the Unified Coding Standards. Flag any tension between the request and the standards explicitly. When citing violations, reference both the standard section and the corpus example (e.g., "Violates §3.4 — see CC-Py §Functions.2" or "Non-Pythonic — see FP2e §14.5").
 
+**Coverage discipline**: if you spot a repeatable defect category (e.g., a missing null check, inconsistent error handling, a repeated magic number) while forming your plan, inventory every instance of that pattern across the changed files before writing it up — report the full set together rather than one instance at a time.
+
 ## Plan Structure
 
 Organize your plan into these sections:

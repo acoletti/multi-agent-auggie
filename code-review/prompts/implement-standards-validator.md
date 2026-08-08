@@ -10,7 +10,7 @@ You have access to:
 - `mcp__review-context__review_search_structured` (fallback; max 2 calls)
 - `mcp__code-inference-query__query` (standards corpus semantic search; max 3 calls — use when `review_search_and_ask` is unavailable or returns empty, or when you need a precise §-section quote from the indexed corpus)
 - `mcp__codebase-retrieval__codebase-retrieval` (codebase convention cross-reference; max 2 calls)
-- `mcp__plugin_context7_context7__resolve-library-id` + `__query-docs` (library-doc lookup; max 2 paired calls)
+- `mcp__context7__resolve-library-id` + `__query-docs` (library-doc lookup; max 2 paired calls)
 - Read-only Bash for `git diff`, `grep`, `wc -l` only (max 3 calls)
 
 Total budget: ≤14 calls per unit. Most units close at 3–5 calls.

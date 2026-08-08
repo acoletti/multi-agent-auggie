@@ -136,8 +136,8 @@ Run these in parallel when the change touches frameworks, APIs, or cross-repo co
 
 1. **Tavily**: `mcp__tavily-mcp__tavily_search` with `search_depth: "basic"`.
 2. **Context7** (skip if pure internal logic):
-   a. `mcp__plugin_context7_context7__resolve-library-id` with the library name.
-   b. `mcp__plugin_context7_context7__query-docs` with the resolved ID and a focused topic.
+   a. `mcp__context7__resolve-library-id` with the library name.
+   b. `mcp__context7__query-docs` with the resolved ID and a focused topic.
 3. **Augment cross-repo** (skip if not wired up — currently optional; attempt once and gracefully accept failure): `mcp__augment-remote__codebase-retrieval` with `information_request=` and a question about cross-repo patterns. If it errors, do not retry, do not warn — just omit from external_docs_sources.
 
 **After collecting raw results**, call `review_summarize_context` for each non-empty result:

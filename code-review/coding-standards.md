@@ -205,7 +205,7 @@ def parse_document(code):
 
 ### §3.7 No Speculative Interfaces
 
-Do not add base classes, protocols, or ABCs unless there are 2+ concrete implementations needed immediately.
+Do not add base classes, protocols, or ABCs unless there are 2+ concrete implementations needed immediately. (Exception: SDK Facade wrappers — see §4.10.)
 
 **NOT THIS** — ABC with a single concrete implementation:
 ```python
@@ -474,6 +474,56 @@ for row in rows:
     buffer_.truncate()
     yield data
 ```
+
+### §4.10 SDK Facade Mandate
+
+*(Ref: CC-Py §Classes.DIP, §4.4, §4.9)*
+
+Every third-party SDK (LLM providers, payment gateways, storage services, observability clients) MUST be accessed through a Facade module. Direct SDK imports outside the Facade are forbidden in service and domain layers. Facade configuration uses a frozen dataclass or `BaseSettings`, not positional arguments.
+
+§3.7 exemption: Facade wrappers are permitted even with a single concrete implementation, because the boundary they protect is the third-party API surface, not an internal abstraction. The value — testability, swap cost, blast-radius containment — is immediate.
+
+**DO THIS** — wrap the SDK behind a Facade with a config dataclass:
+```python
+@dataclass(frozen=True)
+class LLMConfig:
+    model: str
+    temperature: float
+    max_tokens: int
+
+class LLMFacade:
+    def __init__(self, config: LLMConfig):
+        self._client = anthropic.Anthropic()
+        self._config = config
+
+    def complete(self, system: str, user: str) -> str:
+        resp = self._client.messages.create(
+            model=self._config.model,
+            max_tokens=self._config.max_tokens,
+            temperature=self._config.temperature,
+            system=system,
+            messages=[{"role": "user", "content": user}],
+        )
+        return resp.content[0].text
+```
+
+**NOT THIS** — call the SDK directly with inline args scattered across service code:
+```python
+def analyze(text: str) -> str:
+    client = anthropic.Anthropic()
+    resp = client.messages.create(
+        model="claude-sonnet-4-20250514",
+        max_tokens=4096,
+        temperature=0.7,
+        system="You are a helpful assistant.",
+        messages=[{"role": "user", "content": text}],
+    )
+    return resp.content[0].text
+```
+
+When interchangeability is needed (e.g., swapping Anthropic for OpenAI), upgrade from a bare Facade to Facade + Protocol per §4.9 and §14.11.
+
+Cross-ref: §4.4 (thin interface layers), §4.9 (dependency inversion), §3.7 (exemption for facades), §16.11 (externalize config values).
 
 ---
 
@@ -1294,6 +1344,46 @@ def __radd__(self, other):
     return self + other
 ```
 
+### §14.11 Abstraction Decision Ladder
+
+*(Ref: FP2e §Protocols, CC-Py §Classes, PEP 544)*
+
+Protocol > ABC > concrete base class. Choose the lightest abstraction that satisfies the need.
+
+1. **Protocol** (structural subtyping) — default choice. Use when you do not control the implementing types, the interface is small (1–3 methods), and structural subtyping suffices. Cross-ref §7.6, §14.9.
+2. **ABC** (nominal subtyping + shared defaults) — use only when 2+ implementations share template-method logic or must enforce a registration contract. Must still satisfy §3.7.
+3. **Concrete base class** — permitted only for shallow, single-level reuse (e.g., a Django `View` subclass). Never more than one level deep for custom code.
+
+Selection test: if you cannot name 2+ concrete implementations that exist today, use a Protocol. If the Protocol needs default method bodies, escalate to ABC.
+
+**DO THIS** — Protocol first, ABC only when shared logic is needed:
+```python
+class Scorer(Protocol):
+    def score(self, item: Item) -> float: ...
+
+class WeightedScorer(ABC):
+    @abstractmethod
+    def raw_score(self, item: Item) -> float: ...
+
+    def score(self, item: Item) -> float:
+        return self.raw_score(item) * self.weight
+```
+
+**NOT THIS** — ABC with no shared behavior (use a Protocol instead):
+```python
+class BaseScorer(ABC):
+    @abstractmethod
+    def score(self, item: Item) -> float: ...
+
+class SimpleScorer(BaseScorer):  # the only implementation; no shared logic
+    def score(self, item: Item) -> float:
+        return item.value
+```
+
+For TypeScript: discriminated unions (§A.4) for domain data; `abstract class` permitted only in service/infrastructure layers where template-method logic is needed. See §A.13.
+
+Cross-ref: §7.6 (structural subtyping), §3.7 (2+ implementations rule), §14.9 (small protocols), §A.4 (TS discriminated unions).
+
 ---
 
 ## §15 Docstring Policy
@@ -1607,6 +1697,41 @@ import os, sys
 from myproject.core import models
 import requests
 ```
+
+### §16.11 Config & Prompt Externalization
+
+*(Ref: Google §2.5, §D.5)*
+
+All LLM prompts, model parameters, feature flags, and tunable thresholds MUST live in config files, Pydantic `BaseSettings`, or a dedicated prompt library — never as inline string literals in service or domain code. Short utility constants (e.g., `MAX_RETRIES = 3`, regex patterns, format strings under ~40 chars) are exempt.
+
+A "prompt library" is a module or directory whose sole responsibility is exporting prompt templates, with no business logic. A `prompts/` directory with `.txt`, `.md`, or `.jinja2` files is sufficient.
+
+**DO THIS** — externalize prompts and model params:
+```python
+class LLMSettings(BaseSettings):
+    model: str = "claude-sonnet-4-20250514"
+    temperature: float = 0.7
+    max_tokens: int = 4096
+    model_config = SettingsConfigDict(env_prefix="LLM_")
+
+SYSTEM_PROMPT = Path("prompts/analyst.md").read_text()
+```
+
+**NOT THIS** — inline prompt strings and magic numbers:
+```python
+resp = client.messages.create(
+    model="claude-sonnet-4-20250514",
+    max_tokens=4096,
+    temperature=0.7,
+    system="You are a helpful analyst. Review the following data...",
+    messages=[{"role": "user", "content": text}],
+)
+```
+
+Rationale: prompt text is configuration, not code (12-Factor Agents principle). Externalizing it enables A/B testing, audit trails, and non-engineer prompt iteration without code deploys.
+
+Cross-ref: §16.9 (no mutable global state — config classes are the approved alternative), §D.5 (`.env.example` as schema of truth), §4.10 (SDK Facade config pattern).
+
 ---
 
 ## §17 Doc-First Retry Contract
@@ -1630,7 +1755,7 @@ Empirical basis for the 2/3/5 thresholds: Princeton multi-agent orchestration (r
 
 Use the right tool for the source — not strict-sequential:
 
-1. **Context7** (`mcp__plugin_context7_context7__resolve-library-id` → `__query-docs`) — FIRST for any documented library/framework/SDK. Version-specific, official, no rate-limit cost.
+1. **Context7** (`mcp__context7__resolve-library-id` → `__query-docs`) — FIRST for any documented library/framework/SDK. Version-specific, official, no rate-limit cost.
 2. **Tavily** (`mcp__tavily-mcp__tavily_search`, `search_depth=advanced`) — SECOND for blog posts, RFCs, security advisories, ecosystem-consensus threads, error-message context.
 3. **playwright-cli** (Bash `playwright-cli open <url> ; snapshot ; close`) — THIRD for JS-gated, auth-walled, SPA pages Tavily cannot crawl.
 
@@ -1999,6 +2124,7 @@ See the worked example in §A.4. Lint rule: `@typescript-eslint/switch-exhaustiv
 | Default exports for non-component values | Worse rename refactoring, harder tree-shaking | Named exports |
 | `void` return on async business logic | Hides errors; caller cannot await failures | `Promise<Result<T, E>>` or `Promise<T>` that throws typed errors |
 | Mutable module-level `let` | Hidden global state | Module-level `const` + factory functions |
+| `Singleton` (class-level) | Hidden global state; untestable; module system already provides instance caching (§16.9) | Module-scoped `const` instance + factory function, injected via §4.9 |
 
 ## §A.12 Mechanical Enforcement
 
@@ -2038,6 +2164,52 @@ The following ESLint rules implement §A.1–§A.11. They are required in every 
 ```
 
 CI gate: `tsc --noEmit` AND `eslint .` must both pass before any PR merges. Type errors and lint errors block the merge — they are not warnings.
+
+## §A.13 TypeScript Design Patterns
+
+*(Extends §A.4, §A.11)*
+
+The following patterns are recommended for TypeScript codebases. They map to the Python patterns in §14 and the SOLID principles in §4.7–§4.9.
+
+| Pattern | When to Use | TS Mechanism |
+|---|---|---|
+| Facade | Wrapping third-party SDKs (§4.10) | Class or module with a narrow public API; re-export only domain types |
+| Observer | Event-driven decoupling (form state, real-time updates) | Typed `EventEmitter` with a discriminated-union event map, or RxJS `Subject<T>` |
+| Strategy | Swappable algorithms (scoring, formatting, validation) | Function parameter `(input: I) => O`; upgrade to interface only when state is needed |
+| Template Method | Shared workflow skeleton with varying steps | `abstract class` in service/infrastructure layers only (§14.11) |
+| Abstract Factory | Object families that vary together (themed UI, provider adapters) | Factory function returning a discriminated union (§A.4), not `new` |
+
+Abstraction ladder for TypeScript: domain data uses discriminated unions per §A.4 — never abstract classes. Service/infrastructure layers may use `abstract class` when template-method logic is needed. The ladder: `type` alias > `interface` > `abstract class`. `class extends ConcreteClass` is a code smell in TS service code.
+
+**DO THIS** — Strategy as a function parameter:
+```ts
+type ScoringStrategy = (item: Archetype) => number;
+
+function rankItems(items: readonly Archetype[], strategy: ScoringStrategy): Archetype[] {
+  return [...items].sort((a, b) => strategy(b) - strategy(a));
+}
+```
+
+**NOT THIS** — class-based Strategy with inheritance:
+```ts
+abstract class ScoringStrategy {
+  abstract score(item: Archetype): number;
+}
+class WeightedScorer extends ScoringStrategy { ... }  // unnecessary class hierarchy
+```
+
+**NOT THIS** — Singleton with hidden global state:
+```ts
+class ConfigManager {
+  private static instance: ConfigManager;
+  static getInstance(): ConfigManager {              // untestable, hidden dependency
+    if (!ConfigManager.instance) ConfigManager.instance = new ConfigManager();
+    return ConfigManager.instance;
+  }
+}
+```
+
+Cross-ref: §4.10 (SDK Facade), §4.9 (dependency inversion), §14.11 (abstraction ladder), §A.4 (discriminated unions), §A.11 (forbidden patterns — Singleton row).
 
 ---
 

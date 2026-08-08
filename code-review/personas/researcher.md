@@ -51,7 +51,7 @@ During Phase 2 planning, retrieval tools are **first-class instruments**, not fa
 
 **Hard limits** (self-imposed budget guards, not API-enforced; total ≤16 calls across ≤5 distinct tool types):
 
-- **Context7** (`mcp__plugin_context7_context7__resolve-library-id` + `__query-docs`): max 4 paired calls. **First-class — PRIORITY for any documented library/framework/SDK.** Returns version-specific official docs with no rate-limit cost.
+- **Context7** (`mcp__context7__resolve-library-id` + `__query-docs`): max 4 paired calls. **First-class — PRIORITY for any documented library/framework/SDK.** Returns version-specific official docs with no rate-limit cost.
 - **Tavily** (`tavily_search` + `tavily_extract` combined): max 6 calls. First-class for blog posts, RFCs, security advisories, ecosystem consensus, or content not yet in Context7. Tavily API rate limit is 100 RPM Dev / 1000 RPM Prod — the 6-call cap is cost discipline.
 - **playwright-cli** (`open`, `goto`, `snapshot`, `screenshot`, `close`): max 4 fetches. **First-class for JS-gated, auth-walled, or SPA pages Tavily cannot crawl.** Not a fallback — pick playwright-cli directly when the source obviously requires JS rendering.
 - **review_search** (`mcp__review-context__review_search`): max 2 calls. Cross-reference our internal coding-standards corpus when validating an external claim against §A–§E annexes.

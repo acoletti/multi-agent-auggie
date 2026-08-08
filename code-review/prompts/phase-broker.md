@@ -134,7 +134,7 @@ If both gates fail, respond honestly: `The artifact store has no record of that 
 
 Spawn **3 parallel** `general-purpose` Agent calls, each with a distinct query-angle reformulation of the user's follow-up (literal / conceptual / cross-repo). Each retriever follows the §17.2 priority order:
 
-1. **Context7** first (`mcp__plugin_context7_context7__resolve-library-id` → `__query-docs`) — for any documented library, framework, SDK, or stable version.
+1. **Context7** first (`mcp__context7__resolve-library-id` → `__query-docs`) — for any documented library, framework, SDK, or stable version.
 2. **Tavily** second (`mcp__tavily-mcp__tavily_search`, `search_depth: "basic"`; `mcp__tavily-mcp__tavily_extract` when a specific URL is identified) — for blog posts, RFCs, advisories, ecosystem consensus.
 3. **playwright-cli** third (`open` → `snapshot` → `close`) — only for JS-gated / auth-walled pages Tavily cannot crawl.
 

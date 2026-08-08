@@ -21,7 +21,7 @@ The pathology has a name in the research literature: **"retry loops"** ([PIVOT p
 
 ### Tool-Priority Order (when the hook fires)
 
-1. **Context7** — `mcp__plugin_context7_context7__resolve-library-id` → `__query-docs`. Version-specific official library/framework/SDK docs. **First.**
+1. **Context7** — `mcp__context7__resolve-library-id` → `__query-docs`. Version-specific official library/framework/SDK docs. **First.**
 2. **Tavily** — `mcp__tavily-mcp__tavily_search` (search_depth=advanced). Blog posts, RFCs, advisories, error-message context. **Second.**
 3. **playwright-cli** — `launch-process playwright-cli open <url>`. JS-gated / auth-walled / SPA pages Tavily cannot crawl. **Last (most expensive).**
 

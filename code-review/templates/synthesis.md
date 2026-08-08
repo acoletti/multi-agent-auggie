@@ -17,6 +17,24 @@ Produce a single, coherent implementation recommendation that:
 5. Is immediately actionable — a developer should be able to start coding from this report
 6. Treats type correctness bugs (wrong return types, parameter type mismatches, incorrect Optional annotations) as implementation defects in "Code Changes Required" — not as style notes. A wrong type annotation is a bug, not a suggestion.
 
+## Self-Critique Pass (before drafting sections below)
+
+Before including any candidate finding in §II Consensus Findings, §III Resolved Disagreements, or §V Code Changes Required, screen it against this checklist — drop or downgrade anything that fails. Adapted from talos-review's false-positive checklist:
+
+- **Evidence contradicts claim**: does the cited code actually show what the agent says it shows?
+- **Framework/library already handles it**: is this a non-issue because a framework guarantee, ORM, or stdlib behavior already covers it?
+- **Addressed elsewhere**: is this already handled by validation, tests, or config visible in the context package?
+- **Codebase convention**: is the "problem" actually the codebase's established, intentional pattern?
+- **No real impact**: does the failure scenario actually change behavior, or is it cosmetic?
+- **Restates intent**: does the finding just describe what the code does, without identifying a defect?
+- **Not actionable**: is there a concrete fix, or is this vague concern-trolling?
+- **Value threshold**: is this worth a developer's time relative to the change's scope?
+- **Process-state-as-evidence**: is "this looks unfinished" being treated as a bug rather than checked against actual behavior?
+- **Imputed pre-existing absence**: is a pre-existing gap (not introduced by this change) being blamed on this change?
+- **YAGNI without cost**: is a hypothetical future need being used to justify present complexity, without weighing the cost of NOT adding it?
+
+Scale scrutiny to the finding's stated confidence where the debate responses tagged one (`Confidence: HIGH|MED|LOW` — see `debate.md`): HIGH-confidence findings need the strongest surviving evidence to include as-is; MED findings should be hedged in the write-up; LOW-confidence findings should either be dropped or explicitly flagged as low-confidence rather than presented flatly. Do not fabricate certainty the source material doesn't have.
+
 ## Output Structure
 
 Follow this structure exactly:

@@ -10,6 +10,8 @@ You have now read the independent implementation plans from all four agents on t
 - **Surface real trade-offs**: Identify where the plans make fundamentally different trade-offs, not just superficial differences in ordering or naming.
 - **Stay grounded in code**: Reference actual files, functions, and patterns from the codebase context — not abstract principles.
 - **Flag missing context**: If evaluating another plan requires codebase information not yet provided, note it explicitly as "CONTEXT REQUEST: [what you need and why]".
+- **Cite evidence and confidence**: every point under "Points of Disagreement" and "What Others Missed" must carry an `Evidence:` line (a file:line reference or a quoted snippet from the context package) and a `Confidence: HIGH|MED|LOW` tag. The synthesis agent uses these to scale its own scrutiny — an unsupported HIGH-confidence claim gets dropped, not escalated.
+- **Coverage discipline**: when flagging a repeatable defect category (e.g., a missing null check, inconsistent error handling, a repeated magic number), inventory every instance of that pattern across the changed files before writing it up — report the full set together rather than surfacing one instance and letting the others slip through.
 - **Enforce the standards**: Evaluate all plans — including your own — against the Unified Coding Standards (core §1–§16 plus language annexes §A TypeScript, §B SQL/Postgres, §C Rust, §D Configuration & Tooling, §E Forbidden Languages & Formats). Call out violations by section number (e.g. "Violates §3 Anti-Bloat" or "Violates §A.2 — `as` cast outside a validated boundary" or "Violates §C.2 — `unwrap()` in production code").
 
 ## Debate Structure

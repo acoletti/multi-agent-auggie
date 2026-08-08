@@ -72,7 +72,7 @@ Universal rules (apply across all projects):
 
 ## MCP discipline
 
-- **Context7** (`mcp__plugin_context7_context7__*`): FIRST for any documented library/framework/SDK. Version-specific, no rate-limit cost.
+- **Context7** (`mcp__context7__*`): FIRST for any documented library/framework/SDK. Version-specific, no rate-limit cost.
 - **Tavily** (`mcp__tavily-mcp__tavily_search`, `tavily_extract` only): SECOND for blogs, RFCs, advisories, error-message lookups. NEVER `tavily_map`, `tavily_crawl`, `tavily_research` — out-of-budget for review work.
 - **playwright-cli** (Bash): THIRD for JS-gated / auth-walled / SPA pages Tavily cannot crawl. Always `playwright-cli close` before ending a fetch session.
 - **review-context** (`mcp__review-context__*`): orchestrator-only for `/code-review` workflows. Outside those, `review_search_and_ask` is the cheapest way to query indexed standards.
