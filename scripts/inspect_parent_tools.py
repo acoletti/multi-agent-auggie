@@ -9,13 +9,14 @@ Usage:
     inspect_parent_tools.py --trial-dir /tmp/cr_eval/cr-eval-A-trial1
     inspect_parent_tools.py /path/to/parent/session.jsonl
 """
+
 import argparse
 import json
 import os
 import re
 import sys
 from collections import Counter
-from datetime import datetime, timezone
+from datetime import datetime
 from pathlib import Path
 
 
@@ -26,12 +27,22 @@ def resolve_projects_dir(cli_arg=None):
     if env:
         return Path(env).expanduser()
     return Path.home() / ".claude/projects"
+
+
 FILE_MUTATORS = {"Write", "Edit", "MultiEdit", "NotebookEdit"}
 
 MUTATING_BASH = [
-    (re.compile(r"\bgit\s+(commit|push|checkout\s+--|reset(?!\s+--soft)|restore|rm\b)"), "git mutation"),
+    (
+        re.compile(r"\bgit\s+(commit|push|checkout\s+--|reset(?!\s+--soft)|restore|rm\b)"),
+        "git mutation",
+    ),
     (re.compile(r"\bsed\s+-i\b"), "sed -i"),
-    (re.compile(r"\bpython3?\s+-c\s+['\"][^'\"]*?(open\([^)]*['\"]w|write_text|\.write\(|Path\(.+?\)\.write)"), "python -c with write"),
+    (
+        re.compile(
+            r"\bpython3?\s+-c\s+['\"][^'\"]*?(open\([^)]*['\"]w|write_text|\.write\(|Path\(.+?\)\.write)"
+        ),
+        "python -c with write",
+    ),
 ]
 SAFE_BASH = [
     re.compile(r"preflight_cro\.sh\b"),
@@ -116,9 +127,13 @@ def scan_jsonl(path, t_start=None, t_end=None):
                     bash_violations.append({"ts": ts_str, "cmd": cmd[:200], "patterns": hits})
                 else:
                     bash_safe_count += 1
-    return {"tool_counts": dict(counts), "file_writes": file_writes,
-            "bash_violations": bash_violations, "bash_safe_count": bash_safe_count,
-            "events_in_window": in_window}
+    return {
+        "tool_counts": dict(counts),
+        "file_writes": file_writes,
+        "bash_violations": bash_violations,
+        "bash_safe_count": bash_safe_count,
+        "events_in_window": in_window,
+    }
 
 
 def auto_find_jsonl(t_start, t_end, projects_dir):
@@ -134,8 +149,13 @@ def auto_find_jsonl(t_start, t_end, projects_dir):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("parent_jsonl", nargs="?", help="Path to orchestrator session jsonl")
-    ap.add_argument("--trial-dir", help="Trial dir (auto-discovers parent jsonl, filters to trial window)")
-    ap.add_argument("--projects-dir", help="Claude projects dir (default: CLAUDE_PROJECTS_DIR env or ~/.claude/projects)")
+    ap.add_argument(
+        "--trial-dir", help="Trial dir (auto-discovers parent jsonl, filters to trial window)"
+    )
+    ap.add_argument(
+        "--projects-dir",
+        help="Claude projects dir (default: CLAUDE_PROJECTS_DIR env or ~/.claude/projects)",
+    )
     args = ap.parse_args()
     projects_dir = resolve_projects_dir(args.projects_dir)
     t_start = t_end = None
@@ -146,7 +166,10 @@ def main():
         if not args.parent_jsonl:
             cands = auto_find_jsonl(t_start, t_end, projects_dir)
             if not cands:
-                print(f"error: no candidate parent jsonl found near trial window {t_start}-{t_end}", file=sys.stderr)
+                print(
+                    f"error: no candidate parent jsonl found near trial window {t_start}-{t_end}",
+                    file=sys.stderr,
+                )
                 return 2
             args.parent_jsonl = str(cands[0][0])
             print(f"auto-discovered parent jsonl: {args.parent_jsonl}", file=sys.stderr)
@@ -157,7 +180,9 @@ def main():
     r = scan_jsonl(p, t_start, t_end)
     n_file, n_bash = len(r["file_writes"]), len(r["bash_violations"])
     flag = "VIOLATION" if (n_file + n_bash) > 0 else "OK"
-    print(f"[{flag}] parent={p.name} window_events={r['events_in_window']} file_writes={n_file} bash_violations={n_bash} safe_bash={r['bash_safe_count']}")
+    print(
+        f"[{flag}] parent={p.name} window_events={r['events_in_window']} file_writes={n_file} bash_violations={n_bash} safe_bash={r['bash_safe_count']}"
+    )
     print(f"  tool counts: {r['tool_counts']}")
     if n_file:
         print("\n  FILE WRITES (forbidden by ABSOLUTE IMPLEMENTATION GATE):")

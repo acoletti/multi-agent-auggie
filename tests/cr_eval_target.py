@@ -22,9 +22,7 @@ from typing import Any, Dict, Optional
 
 
 class UserManager:
-
-    def __init__(self, db_url, api_key, timeout=30, retry_policy=None,
-                 cache_ttl=300, debug=False):
+    def __init__(self, db_url, api_key, timeout=30, retry_policy=None, cache_ttl=300, debug=False):
         # DEFECT-01: api_key in plain attribute (no env-var indirection guidance)
         self.db_url = db_url
         self.api_key = api_key
@@ -69,9 +67,19 @@ class UserManager:
 
         return None
 
-    def create_user(self, name, email, role="user", department=None,
-                    manager_id=None, start_date=None, permissions=None,
-                    metadata=None, notify=True, validate=True):
+    def create_user(
+        self,
+        name,
+        email,
+        role="user",
+        department=None,
+        manager_id=None,
+        start_date=None,
+        permissions=None,
+        metadata=None,
+        notify=True,
+        validate=True,
+    ):
         # DEFECT-07: 10-parameter function (CC-Py §Functions.2 — must be ≤3)
         if validate:
             if not name or len(name) < 2:
@@ -80,18 +88,25 @@ class UserManager:
                 raise ValueError("Invalid email")
 
         import uuid
+
         user_id = uuid.uuid4().hex
 
         user_data = {
-            "id": user_id, "name": name, "email": email, "role": role,
-            "department": department, "manager_id": manager_id,
-            "permissions": permissions or [], "metadata": metadata or {},
-            "active": True
+            "id": user_id,
+            "name": name,
+            "email": email,
+            "role": role,
+            "department": department,
+            "manager_id": manager_id,
+            "permissions": permissions or [],
+            "metadata": metadata or {},
+            "active": True,
         }
 
         # DEFECT-08: SQL-injection-shaped concatenation (although here it's URL path)
-        resp = self.session.post(self.db_url + "/users/" + name,
-                                  json=user_data, timeout=self.timeout)
+        resp = self.session.post(
+            self.db_url + "/users/" + name, json=user_data, timeout=self.timeout
+        )
 
         if resp.status_code == 201:
             self._cache[user_id] = {"data": user_data, "ts": datetime.now()}
@@ -111,10 +126,9 @@ class UserManager:
                 "personalizations": [{"to": [{"email": email}]}],
                 "from": {"email": "noreply@company.com"},
                 "subject": "Welcome!",
-                "content": [{"type": "text/plain",
-                             "value": f"Hi {name}, welcome aboard!"}]
+                "content": [{"type": "text/plain", "value": f"Hi {name}, welcome aboard!"}],
             },
-            timeout=self.timeout
+            timeout=self.timeout,
         )
         return resp.status_code == 202
 
@@ -148,7 +162,7 @@ class UserManager:
         resp = self.session.get(
             f"{self.db_url}/users/search",
             params={"page": page, "per_page": per_page},
-            timeout=self.timeout
+            timeout=self.timeout,
         )
         if resp.status_code == 200:
             return resp.json()

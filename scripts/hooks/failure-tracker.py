@@ -76,13 +76,15 @@ import sys
 import time
 
 # ──────────────────────────── Tunables ────────────────────────────
-NOISE_LIMIT = 1     # failures tolerated silently
-NUDGE_AT = 2        # injected-context warning fires at this count
-BLOCK_AT = 3        # block fires at this count (exit 2 for launch-process; decision:block for PostToolUse)
-ESCALATE_AT = 5     # hard stop fires at this count
-WINDOW_MIN = 30     # only count failures in the past N minutes (rolling window)
-STDERR_KEEP = 300   # bytes of stderr to retain per failure for the diagnostic message
-PREFIX_TOKENS = 2   # number of leading non-flag tokens that define "the same command"
+NOISE_LIMIT = 1  # failures tolerated silently
+NUDGE_AT = 2  # injected-context warning fires at this count
+BLOCK_AT = (
+    3  # block fires at this count (exit 2 for launch-process; decision:block for PostToolUse)
+)
+ESCALATE_AT = 5  # hard stop fires at this count
+WINDOW_MIN = 30  # only count failures in the past N minutes (rolling window)
+STDERR_KEEP = 300  # bytes of stderr to retain per failure for the diagnostic message
+PREFIX_TOKENS = 2  # number of leading non-flag tokens that define "the same command"
 
 EDIT_TOOLS = ("save-file", "str-replace-editor")
 # Path-recursion guards for PostToolUse:save-file|str-replace-editor. Any path whose
@@ -118,11 +120,7 @@ def main() -> int:
     except Exception:
         return 0  # malformed input — fail open
 
-    event_name = (
-        os.environ.get("AUGMENT_HOOK_EVENT")
-        or event.get("hook_event_name")
-        or ""
-    )
+    event_name = os.environ.get("AUGMENT_HOOK_EVENT") or event.get("hook_event_name") or ""
     tool_name = event.get("tool_name") or ""
 
     bucket = _tool_bucket(tool_name)
@@ -195,6 +193,7 @@ def _is_inside_implement_workflow(project_dir: str) -> bool:
 
 # ────────────────────── launch-process bucket (existing §17 contract) ──────────────────────
 
+
 def _handle_launch_process(tracker: pathlib.Path, event: dict, event_name: str) -> int:
     cmd = ((event.get("tool_input") or {}).get("command")) or ""
     prefix = extract_prefix(cmd)
@@ -244,9 +243,8 @@ def extract_prefix(cmd: str) -> str:
 
 # ────────────────────── Edit bucket (save-file|str-replace-editor) ──────────────────────
 
-def _handle_edit(
-    tracker: pathlib.Path, event: dict, event_name: str, project_dir: str
-) -> int:
+
+def _handle_edit(tracker: pathlib.Path, event: dict, event_name: str, project_dir: str) -> int:
     """PostToolUse on save-file/str-replace-editor: optional file-scoped validator + edit-bucket tracking.
 
     Recursion guard: if the touched path is one of our own state files
@@ -292,18 +290,16 @@ def _handle_edit(
             # decision:"block" + reason to round-trip the error to the model on the
             # next turn (per the Auggie / Augment Code hooks PostToolUse decision schema).
             print(
-                json.dumps(
-                    {
-                        "decision": "block",
-                        "reason": (
-                            f"Validator detected an issue with {target_path} after "
-                            f"{event.get('tool_name') or 'edit'}: {validator_error}\n\n"
-                            "Re-open the file, fix the issue, and re-apply the change. "
-                            "If the validator continues to fail, consult Context7 for the "
-                            "language/framework docs before retrying (§17.2 priority order)."
-                        ),
-                    }
-                )
+                json.dumps({
+                    "decision": "block",
+                    "reason": (
+                        f"Validator detected an issue with {target_path} after "
+                        f"{event.get('tool_name') or 'edit'}: {validator_error}\n\n"
+                        "Re-open the file, fix the issue, and re-apply the change. "
+                        "If the validator continues to fail, consult Context7 for the "
+                        "language/framework docs before retrying (§17.2 priority order)."
+                    ),
+                })
             )
         return 0
 
@@ -372,7 +368,7 @@ def _run_file_validator(target_path: str) -> str | None:
         return f"Validator timed out (>10s) on {path.name} — file may be too large for file-scoped check."
     except json.JSONDecodeError as e:
         return f"JSON parse error in {path.name}: {e}"
-    except Exception as e:
+    except Exception:
         # Fail-open: validator errors don't block.
         return None
     return None
@@ -388,9 +384,8 @@ def _synthesize_failure_event(orig: dict, error: str) -> dict:
 
 # ──────────────────────────── Shared persistence + decision ────────────────────────────
 
-def record_failure(
-    tracker: pathlib.Path, event: dict, key: str, *, kind: str
-) -> None:
+
+def record_failure(tracker: pathlib.Path, event: dict, key: str, *, kind: str) -> None:
     # Auggie passes failure detail via the top-level `tool_error` string. Legacy
     # fixtures used a `tool_response` dict with stderr/error/exit_code keys; both
     # are accepted so we don't lose audit data from older event sources.
@@ -417,9 +412,7 @@ def record_failure(
         # launch-process back-compat fields (older tracker JSONLs use these names):
         "cmd_prefix": key if kind == "bash" else None,
         "cmd_full": (
-            ((event.get("tool_input") or {}).get("command") or "")[:500]
-            if kind == "bash"
-            else None
+            ((event.get("tool_input") or {}).get("command") or "")[:500] if kind == "bash" else None
         ),
         "exit_code": exit_code,
         "stderr_excerpt": stderr,
@@ -521,14 +514,12 @@ def decide(tracker: pathlib.Path, key: str, *, kind: str) -> int:
         f"Last error: {err_snippet[:150]}"
     )
     print(
-        json.dumps(
-            {
-                "hookSpecificOutput": {
-                    "hookEventName": "PreToolUse",
-                    "additionalContext": nudge,
-                }
+        json.dumps({
+            "hookSpecificOutput": {
+                "hookEventName": "PreToolUse",
+                "additionalContext": nudge,
             }
-        )
+        })
     )
     return 0
 
@@ -537,7 +528,7 @@ def guess_library(prefix: str) -> str:
     """Best-effort library/ecosystem name for the Context7 suggestion."""
     if not prefix:
         return ""
-    first = prefix.split()[0]
+    first = prefix.split(maxsplit=1)[0]
     mapping = {
         "npm": "npm",
         "yarn": "yarn",

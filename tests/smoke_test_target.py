@@ -25,10 +25,15 @@ MAX_RETRIES = 3
 
 
 class UserManager:
-
-    def __init__(self, db_url: str, api_key: str, timeout: int = 30,
-                 retry_policy: dict | None = None,
-                 cache_ttl: int = 300, debug: bool = False):
+    def __init__(
+        self,
+        db_url: str,
+        api_key: str,
+        timeout: int = 30,
+        retry_policy: dict | None = None,
+        cache_ttl: int = 300,
+        debug: bool = False,
+    ):
         self.db_url = db_url
         self.api_key = api_key
         self.timeout = timeout
@@ -60,10 +65,7 @@ class UserManager:
 
         while retry_count < max_retries:
             try:
-                resp = self.session.get(
-                    f"{self.db_url}/users/{user_id}",
-                    timeout=self.timeout
-                )
+                resp = self.session.get(f"{self.db_url}/users/{user_id}", timeout=self.timeout)
                 if resp.status_code == 200:
                     data = resp.json()
                     with self._cache_lock:
@@ -88,9 +90,19 @@ class UserManager:
 
         return None
 
-    def create_user(self, name, email, role="user", department=None,
-                    manager_id=None, start_date=None, permissions=None,
-                    metadata=None, notify=True, validate=True) -> str:
+    def create_user(
+        self,
+        name,
+        email,
+        role="user",
+        department=None,
+        manager_id=None,
+        start_date=None,
+        permissions=None,
+        metadata=None,
+        notify=True,
+        validate=True,
+    ) -> str:
         if validate:
             if not name or len(name) < 2:
                 raise ValueError("Name too short")
@@ -121,14 +133,10 @@ class UserManager:
             "metadata": metadata or {},
             "created_at": datetime.now().isoformat(),
             "updated_at": datetime.now().isoformat(),
-            "active": True
+            "active": True,
         }
 
-        resp = self.session.post(
-            f"{self.db_url}/users",
-            json=user_data,
-            timeout=self.timeout
-        )
+        resp = self.session.post(f"{self.db_url}/users", json=user_data, timeout=self.timeout)
 
         if resp.status_code == 201:
             with self._cache_lock:
@@ -153,10 +161,9 @@ class UserManager:
                     "personalizations": [{"to": [{"email": email}]}],
                     "from": {"email": "noreply@company.com"},
                     "subject": "Welcome!",
-                    "content": [{"type": "text/plain",
-                                 "value": f"Hi {name}, welcome aboard!"}]
+                    "content": [{"type": "text/plain", "value": f"Hi {name}, welcome aboard!"}],
                 },
-                timeout=self.timeout
+                timeout=self.timeout,
             )
             return resp.status_code == 202
         except Exception as e:
@@ -171,9 +178,7 @@ class UserManager:
                 user["role"] = new_role
                 user["updated_at"] = datetime.now().isoformat()
                 resp = self.session.put(
-                    f"{self.db_url}/users/{uid}",
-                    json=user,
-                    timeout=self.timeout
+                    f"{self.db_url}/users/{uid}", json=user, timeout=self.timeout
                 )
                 if resp.status_code == 200:
                     with self._cache_lock:
@@ -185,9 +190,15 @@ class UserManager:
                 results["failed"].append(uid)
         return results
 
-    def search_users(self, query: str = None, role: str = None,
-                     department: str = None, active: bool = None,
-                     page: int = 1, per_page: int = 50) -> Dict:
+    def search_users(
+        self,
+        query: str = None,
+        role: str = None,
+        department: str = None,
+        active: bool = None,
+        page: int = 1,
+        per_page: int = 50,
+    ) -> Dict:
         params = {}
         if query:
             params["q"] = query
@@ -200,11 +211,7 @@ class UserManager:
         params["page"] = page
         params["per_page"] = per_page
 
-        resp = self.session.get(
-            f"{self.db_url}/users/search",
-            params=params,
-            timeout=self.timeout
-        )
+        resp = self.session.get(f"{self.db_url}/users/search", params=params, timeout=self.timeout)
 
         if resp.status_code == 200:
             return resp.json()
@@ -237,8 +244,7 @@ class UserManager:
         else:
             raise ValueError(f"Unsupported format: {output_format}")
 
-    def sync_with_ldap(self, ldap_url: str, ldap_bind_dn: str,
-                       ldap_password: str) -> int:
+    def sync_with_ldap(self, ldap_url: str, ldap_bind_dn: str, ldap_password: str) -> int:
         import ldap3
         import ssl
 
@@ -250,8 +256,9 @@ class UserManager:
             raise ConnectionError(f"LDAP bind failed: {conn.result}")
 
         try:
-            conn.search("dc=company,dc=com", "(objectClass=person)",
-                         attributes=["cn", "mail", "department"])
+            conn.search(
+                "dc=company,dc=com", "(objectClass=person)", attributes=["cn", "mail", "department"]
+            )
 
             synced = 0
             for entry in conn.entries:
@@ -268,9 +275,7 @@ class UserManager:
                     if user.get("department") != dept:
                         user["department"] = dept
                         self.session.put(
-                            f"{self.db_url}/users/{user['id']}",
-                            json=user,
-                            timeout=self.timeout
+                            f"{self.db_url}/users/{user['id']}", json=user, timeout=self.timeout
                         )
                         synced += 1
         finally:

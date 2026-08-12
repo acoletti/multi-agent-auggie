@@ -324,9 +324,7 @@ from typing import Any, Dict, Optional
 
 
 class UserManager:
-
-    def __init__(self, db_url, api_key, timeout=30, retry_policy=None,
-                 cache_ttl=300, debug=False):
+    def __init__(self, db_url, api_key, timeout=30, retry_policy=None, cache_ttl=300, debug=False):
         # DEFECT-01: api_key in plain attribute (no env-var indirection guidance)
         self.db_url = db_url
         self.api_key = api_key
@@ -371,9 +369,19 @@ class UserManager:
 
         return None
 
-    def create_user(self, name, email, role="user", department=None,
-                    manager_id=None, start_date=None, permissions=None,
-                    metadata=None, notify=True, validate=True):
+    def create_user(
+        self,
+        name,
+        email,
+        role="user",
+        department=None,
+        manager_id=None,
+        start_date=None,
+        permissions=None,
+        metadata=None,
+        notify=True,
+        validate=True,
+    ):
         # DEFECT-07: 10-parameter function (CC-Py §Functions.2 — must be ≤3)
         if validate:
             if not name or len(name) < 2:
@@ -382,18 +390,25 @@ class UserManager:
                 raise ValueError("Invalid email")
 
         import uuid
+
         user_id = uuid.uuid4().hex
 
         user_data = {
-            "id": user_id, "name": name, "email": email, "role": role,
-            "department": department, "manager_id": manager_id,
-            "permissions": permissions or [], "metadata": metadata or {},
-            "active": True
+            "id": user_id,
+            "name": name,
+            "email": email,
+            "role": role,
+            "department": department,
+            "manager_id": manager_id,
+            "permissions": permissions or [],
+            "metadata": metadata or {},
+            "active": True,
         }
 
         # DEFECT-08: SQL-injection-shaped concatenation (although here it's URL path)
-        resp = self.session.post(self.db_url + "/users/" + name,
-                                  json=user_data, timeout=self.timeout)
+        resp = self.session.post(
+            self.db_url + "/users/" + name, json=user_data, timeout=self.timeout
+        )
 
         if resp.status_code == 201:
             self._cache[user_id] = {"data": user_data, "ts": datetime.now()}
@@ -413,10 +428,9 @@ class UserManager:
                 "personalizations": [{"to": [{"email": email}]}],
                 "from": {"email": "noreply@company.com"},
                 "subject": "Welcome!",
-                "content": [{"type": "text/plain",
-                             "value": f"Hi {name}, welcome aboard!"}]
+                "content": [{"type": "text/plain", "value": f"Hi {name}, welcome aboard!"}],
             },
-            timeout=self.timeout
+            timeout=self.timeout,
         )
         return resp.status_code == 202
 
@@ -450,7 +464,7 @@ class UserManager:
         resp = self.session.get(
             f"{self.db_url}/users/search",
             params={"page": page, "per_page": per_page},
-            timeout=self.timeout
+            timeout=self.timeout,
         )
         if resp.status_code == 200:
             return resp.json()
@@ -1127,6 +1141,7 @@ per-defect-signal coverage logic against hand-crafted synthesis
 strings. They do NOT require a real /tmp/cr_eval/ trial directory
 — they construct the data structures directly.
 """
+
 import importlib.util
 import os
 import re
@@ -1213,6 +1228,7 @@ Outputs:
 Usage:
   scripts/cr_eval_score.py [--include-only=<glob>] [--no-judge] [--calibrate <synthesis.md>]
 """
+
 import argparse
 import dataclasses
 import json
@@ -1286,14 +1302,16 @@ def compile_catalog(entries: list[dict]) -> list[Defect]:
     out = []
     for e in entries:
         compiled = re.compile(e["grep_signal"], re.IGNORECASE | re.DOTALL)
-        out.append(Defect(
-            id=e["id"],
-            severity=e.get("severity", "?"),
-            line=e.get("line", "?"),
-            summary=e.get("summary", ""),
-            grep_signal=e["grep_signal"],
-            compiled=compiled,
-        ))
+        out.append(
+            Defect(
+                id=e["id"],
+                severity=e.get("severity", "?"),
+                line=e.get("line", "?"),
+                summary=e.get("summary", ""),
+                grep_signal=e["grep_signal"],
+                compiled=compiled,
+            )
+        )
     return out
 
 
@@ -1329,29 +1347,59 @@ def coverage_median(trials: list) -> float:
 def load_trial(trial_dir: Path, catalog: list[Defect]) -> Optional[Trial]:
     """Build a Trial record from a captured trial directory. Returns None if dir is missing critical files."""
     sid = trial_dir.name
-    if not (trial_dir / "synthesis.md").exists() or not (trial_dir / "meta_verification.json").exists():
-        return Trial(sid=sid, mode=sid.split("-")[2] if "-" in sid else "?",
-                     valid=False, coverage_count=0, coverage_ids=set(), false_positives=[],
-                     schema_valid=False, banner_present=False, slot_drop_count=0,
-                     phase4_status="missing", wall_clock_seconds=0,
-                     invalid_reason="files missing")
+    if (
+        not (trial_dir / "synthesis.md").exists()
+        or not (trial_dir / "meta_verification.json").exists()
+    ):
+        return Trial(
+            sid=sid,
+            mode=sid.split("-")[2] if "-" in sid else "?",
+            valid=False,
+            coverage_count=0,
+            coverage_ids=set(),
+            false_positives=[],
+            schema_valid=False,
+            banner_present=False,
+            slot_drop_count=0,
+            phase4_status="missing",
+            wall_clock_seconds=0,
+            invalid_reason="files missing",
+        )
 
     synthesis = (trial_dir / "synthesis.md").read_text()
     if "ARTIFACT MISSING" in synthesis or len(synthesis.strip()) == 0:
-        return Trial(sid=sid, mode=sid.split("-")[2] if "-" in sid else "?",
-                     valid=False, coverage_count=0, coverage_ids=set(), false_positives=[],
-                     schema_valid=False, banner_present=False, slot_drop_count=0,
-                     phase4_status="missing", wall_clock_seconds=0,
-                     invalid_reason="ARTIFACT MISSING")
+        return Trial(
+            sid=sid,
+            mode=sid.split("-")[2] if "-" in sid else "?",
+            valid=False,
+            coverage_count=0,
+            coverage_ids=set(),
+            false_positives=[],
+            schema_valid=False,
+            banner_present=False,
+            slot_drop_count=0,
+            phase4_status="missing",
+            wall_clock_seconds=0,
+            invalid_reason="ARTIFACT MISSING",
+        )
 
     try:
         mv = json.loads((trial_dir / "meta_verification.json").read_text())
     except json.JSONDecodeError:
-        return Trial(sid=sid, mode=sid.split("-")[2] if "-" in sid else "?",
-                     valid=False, coverage_count=0, coverage_ids=set(), false_positives=[],
-                     schema_valid=False, banner_present=False, slot_drop_count=0,
-                     phase4_status="missing", wall_clock_seconds=0,
-                     invalid_reason="meta_verification.json invalid JSON")
+        return Trial(
+            sid=sid,
+            mode=sid.split("-")[2] if "-" in sid else "?",
+            valid=False,
+            coverage_count=0,
+            coverage_ids=set(),
+            false_positives=[],
+            schema_valid=False,
+            banner_present=False,
+            slot_drop_count=0,
+            phase4_status="missing",
+            wall_clock_seconds=0,
+            invalid_reason="meta_verification.json invalid JSON",
+        )
 
     try:
         tm = json.loads((trial_dir / "trial_meta.json").read_text())
@@ -1361,17 +1409,16 @@ def load_trial(trial_dir: Path, catalog: list[Defect]) -> Optional[Trial]:
     hits, fps = score_synthesis(synthesis, catalog)
 
     schema_valid = (
-        mv.get("schema_version") == 1 and
-        mv.get("launch_mode") in ("ollama", "anthropic") and
-        len(mv.get("phases", {}).get("phase2_plans", {}).get("produced", [])) >= 3 and
-        len(mv.get("phases", {}).get("phase3_debates", {}).get("produced", [])) >= 3 and
-        mv.get("phases", {}).get("phase4_synthesis", {}).get("status") == "ok"
+        mv.get("schema_version") == 1
+        and mv.get("launch_mode") in ("ollama", "anthropic")
+        and len(mv.get("phases", {}).get("phase2_plans", {}).get("produced", [])) >= 3
+        and len(mv.get("phases", {}).get("phase3_debates", {}).get("produced", [])) >= 3
+        and mv.get("phases", {}).get("phase4_synthesis", {}).get("status") == "ok"
     )
     banner_present = "Review context session ID" in synthesis
-    slot_drop = (
-        max(0, 4 - len(mv.get("phases", {}).get("phase2_plans", {}).get("produced", []))) +
-        max(0, 4 - len(mv.get("phases", {}).get("phase3_debates", {}).get("produced", [])))
-    )
+    slot_drop = max(
+        0, 4 - len(mv.get("phases", {}).get("phase2_plans", {}).get("produced", []))
+    ) + max(0, 4 - len(mv.get("phases", {}).get("phase3_debates", {}).get("produced", [])))
     p4_status = mv.get("phases", {}).get("phase4_synthesis", {}).get("status", "missing")
 
     return Trial(
@@ -1399,18 +1446,36 @@ def aggregate_per_mode(trials: list[Trial]) -> dict:
         out[mode] = {
             "n_trials": len(mtrials),
             "n_valid": len(valid),
-            "coverage_median": (statistics.median([t.coverage_count for t in valid]) if valid else 0),
-            "schema_pass_rate": (sum(1 for t in valid if t.schema_valid) / len(valid)) if valid else 0,
-            "banner_present_rate": (sum(1 for t in valid if t.banner_present) / len(valid)) if valid else 0,
-            "median_slot_drops": (statistics.median([t.slot_drop_count for t in valid]) if valid else 0),
-            "p4_failure_rate": (sum(1 for t in valid if t.phase4_status != "ok") / len(valid)) if valid else 0,
-            "mean_wall_clock": (statistics.mean([t.wall_clock_seconds for t in valid if t.wall_clock_seconds > 0]) if any(t.wall_clock_seconds > 0 for t in valid) else None),
-            "invalid_reasons": [t.invalid_reason for t in mtrials if not t.valid and t.invalid_reason],
+            "coverage_median": (
+                statistics.median([t.coverage_count for t in valid]) if valid else 0
+            ),
+            "schema_pass_rate": (sum(1 for t in valid if t.schema_valid) / len(valid))
+            if valid
+            else 0,
+            "banner_present_rate": (sum(1 for t in valid if t.banner_present) / len(valid))
+            if valid
+            else 0,
+            "median_slot_drops": (
+                statistics.median([t.slot_drop_count for t in valid]) if valid else 0
+            ),
+            "p4_failure_rate": (sum(1 for t in valid if t.phase4_status != "ok") / len(valid))
+            if valid
+            else 0,
+            "mean_wall_clock": (
+                statistics.mean([t.wall_clock_seconds for t in valid if t.wall_clock_seconds > 0])
+                if any(t.wall_clock_seconds > 0 for t in valid)
+                else None
+            ),
+            "invalid_reasons": [
+                t.invalid_reason for t in mtrials if not t.valid and t.invalid_reason
+            ],
         }
     return out
 
 
-def write_report(catalog: list[Defect], trials: list[Trial], per_mode: dict, judge_output: Optional[str]) -> None:
+def write_report(
+    catalog: list[Defect], trials: list[Trial], per_mode: dict, judge_output: Optional[str]
+) -> None:
     REPORT_DIR.mkdir(parents=True, exist_ok=True)
     lines = []
     lines.append("# Code Review Mode Comparison — Report")
@@ -1420,16 +1485,24 @@ def write_report(catalog: list[Defect], trials: list[Trial], per_mode: dict, jud
     lines.append("")
     lines.append("## I. Methodology")
     lines.append("")
-    lines.append("Per-mode trial counts: A/B/C n=3, D n=2 (11 trials total). Each trial reviewed `tests/cr_eval_target.py` against a 10-defect ground-truth catalog. Coverage = (defects with grep_signal hit in synthesis) / (catalog size). Reliability = schema-valid + banner-present + agent-slot-drop + phase4 status.")
+    lines.append(
+        "Per-mode trial counts: A/B/C n=3, D n=2 (11 trials total). Each trial reviewed `tests/cr_eval_target.py` against a 10-defect ground-truth catalog. Coverage = (defects with grep_signal hit in synthesis) / (catalog size). Reliability = schema-valid + banner-present + agent-slot-drop + phase4 status."
+    )
     lines.append("")
     lines.append("## II. Per-mode summary")
     lines.append("")
-    lines.append("| Mode | n_valid/n | Coverage median (of 10) | Schema pass | Banner present | Median slot drops | P4 failure | Mean wall-clock (s) |")
-    lines.append("|------|-----------|-------------------------|-------------|----------------|-------------------|------------|---------------------|")
+    lines.append(
+        "| Mode | n_valid/n | Coverage median (of 10) | Schema pass | Banner present | Median slot drops | P4 failure | Mean wall-clock (s) |"
+    )
+    lines.append(
+        "|------|-----------|-------------------------|-------------|----------------|-------------------|------------|---------------------|"
+    )
     for mode in sorted(per_mode):
         m = per_mode[mode]
-        wc = f"{m['mean_wall_clock']:.0f}" if m['mean_wall_clock'] is not None else "—"
-        lines.append(f"| {mode} | {m['n_valid']}/{m['n_trials']} | {m['coverage_median']:.1f} | {m['schema_pass_rate']*100:.0f}% | {m['banner_present_rate']*100:.0f}% | {m['median_slot_drops']:.1f} | {m['p4_failure_rate']*100:.0f}% | {wc} |")
+        wc = f"{m['mean_wall_clock']:.0f}" if m["mean_wall_clock"] is not None else "—"
+        lines.append(
+            f"| {mode} | {m['n_valid']}/{m['n_trials']} | {m['coverage_median']:.1f} | {m['schema_pass_rate'] * 100:.0f}% | {m['banner_present_rate'] * 100:.0f}% | {m['median_slot_drops']:.1f} | {m['p4_failure_rate'] * 100:.0f}% | {wc} |"
+        )
     lines.append("")
     lines.append("## III. Per-defect detection matrix")
     lines.append("")
@@ -1472,8 +1545,14 @@ def write_report(catalog: list[Defect], trials: list[Trial], per_mode: dict, jud
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--include-only", default="cr-eval-*")
-    p.add_argument("--no-judge", action="store_true", default=False, help="Skip LLM-as-judge spot check")
-    p.add_argument("--calibrate", default=None, help="Path to a synthesis.md to dump per-signal hit counts and exit")
+    p.add_argument(
+        "--no-judge", action="store_true", default=False, help="Skip LLM-as-judge spot check"
+    )
+    p.add_argument(
+        "--calibrate",
+        default=None,
+        help="Path to a synthesis.md to dump per-signal hit counts and exit",
+    )
     args = p.parse_args()
 
     raw_catalog = parse_catalog(CATALOG_PATH)
@@ -1495,12 +1574,14 @@ def main():
 
     # Find trial dirs
     import fnmatch
+
     if not TRIAL_DIR_BASE.exists():
         print(f"score: trial base {TRIAL_DIR_BASE} does not exist", file=sys.stderr)
         sys.exit(1)
     pattern = args.include_only
-    dirs = sorted(d for d in TRIAL_DIR_BASE.iterdir()
-                  if d.is_dir() and fnmatch.fnmatch(d.name, pattern))
+    dirs = sorted(
+        d for d in TRIAL_DIR_BASE.iterdir() if d.is_dir() and fnmatch.fnmatch(d.name, pattern)
+    )
     if not dirs:
         print(f"score: no trial dirs match {pattern} under {TRIAL_DIR_BASE}", file=sys.stderr)
         sys.exit(1)
@@ -1531,12 +1612,16 @@ def run_llm_judge(trials, per_mode) -> str:
     for mode in sorted(per_mode):
         valid = [t for t in trials if t.mode == mode and t.valid]
         if len(valid) < 2:
-            sections.append(f"### Mode {mode}\n\nNot enough valid trials for best/worst pair (got {len(valid)}).\n")
+            sections.append(
+                f"### Mode {mode}\n\nNot enough valid trials for best/worst pair (got {len(valid)}).\n"
+            )
             continue
         best = max(valid, key=lambda t: t.coverage_count)
         worst = min(valid, key=lambda t: t.coverage_count)
         if best.sid == worst.sid:
-            sections.append(f"### Mode {mode}\n\nAll valid trials had the same coverage count; no spread.\n")
+            sections.append(
+                f"### Mode {mode}\n\nAll valid trials had the same coverage count; no spread.\n"
+            )
             continue
         best_text = (TRIAL_DIR_BASE / best.sid / "synthesis.md").read_text()
         worst_text = (TRIAL_DIR_BASE / worst.sid / "synthesis.md").read_text()
@@ -1552,7 +1637,9 @@ def run_llm_judge(trials, per_mode) -> str:
             max_tokens=300,
             messages=[{"role": "user", "content": prompt}],
         )
-        sections.append(f"### Mode {mode}\n\n**Best:** `{best.sid}` ({best.coverage_count}/10). **Worst:** `{worst.sid}` ({worst.coverage_count}/10).\n\n{resp.content[0].text}\n")
+        sections.append(
+            f"### Mode {mode}\n\n**Best:** `{best.sid}` ({best.coverage_count}/10). **Worst:** `{worst.sid}` ({worst.coverage_count}/10).\n\n{resp.content[0].text}\n"
+        )
     return "\n".join(sections)
 
 
