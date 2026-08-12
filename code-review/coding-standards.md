@@ -7,6 +7,8 @@
 > **Authoritative source**: These standards trump all corpus examples. Where code in `~/.claude/code-review/code-inference/clean-code-python/`, `~/.claude/code-review/code-inference/fluent_python/`, `~/.claude/code-review/code-inference/design-patterns-python/`, `~/.claude/code-review/code-inference/example-code-2e/`, or `~/.claude/code-review/code-inference/google-coding-standards/` conflicts with these standards on typing, naming, style, or conventions, **these standards win**. The corpus provides patterns and idioms; this document defines the rules.
 >
 > **For code review agents**: Evaluate the proposed change against each section below. Flag violations by section number (e.g. "Violates §3.2 — function exceeds 40 LOC"). The debate round must include a standards-compliance check. Reference the code inference corpus using shorthand: `CC-Py §Variables.3` (Clean Code Python), `FP2e §Descriptors` (Fluent Python 2e), `DP-Py §Strategy` (Design Patterns Python), `Google §2.7` (Google Python Style Guide).
+>
+> **Tag-scoped retrieval**: corpus sections are also machine-tagged to this doc's own §-numbers (a starting set, not exhaustive) — call `mcp__code-inference-query__find_exemplars(standard_section="§6")` to pull exemplars for a specific section directly, instead of guessing a natural-language query. `mcp__code-inference-query__check_against_standards` runs a small set of mechanical AST checks (§3, §6, §13, §16) as a cheap pre-filter; it never overrides the narrative judgment this document's rules require.
 
 ---
 

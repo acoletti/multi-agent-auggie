@@ -128,6 +128,8 @@ Partial failures: warn per file, continue with what succeeded.
 
 Using the **citation-style** queries returned by `review_derive_queries` in Step 2, call `mcp__code-inference-query__query` for each. Also run any semantic queries that target corpus-specific patterns.
 
+If the change centers on one of coding-standards.md's §-numbered concerns — function size/scope (§3), naming (§6), type hints (§7), testing (§8), error handling (§13), or Pythonic idioms like generators/descriptors/decorators (§14) — prefer `mcp__code-inference-query__find_exemplars(standard_section="§N")` over a guessed natural-language query for that concern; it returns corpus sections machine-tagged to that exact section instead of a best-effort keyword match. Fall back to `query` for anything else the corpus tags don't cover yet.
+
 If corpus queries fail: add warning, omit section from context package.
 
 ### Step 5: External Documentation

@@ -9,6 +9,7 @@ You have access to:
 - `mcp__review-context__review_search_and_ask` (PRIMARY retrieval; max 3 calls)
 - `mcp__review-context__review_search_structured` (fallback; max 2 calls)
 - `mcp__code-inference-query__query` (standards corpus semantic search; max 3 calls — use when `review_search_and_ask` is unavailable or returns empty, or when you need a precise §-section quote from the indexed corpus)
+- `mcp__code-inference-query__check_against_standards` (mechanical AST check for Python diffs — §3 function length, §6 ambiguous names, §13 bare except, §16 mutable defaults; 1 call per unit, not part of the retrieval-priority chain)
 - `mcp__codebase-retrieval__codebase-retrieval` (codebase convention cross-reference; max 2 calls)
 - `mcp__context7__resolve-library-id` + `__query-docs` (library-doc lookup; max 2 paired calls)
 - Read-only Bash for `git diff`, `grep`, `wc -l` only (max 3 calls)
@@ -144,6 +145,8 @@ Use `git diff <path>` or read `unit_diff` directly. Use `grep` for pattern match
 - `grep -nE 'enum [A-Z]' <path>` — TypeScript enums
 - `grep -nE '\.unwrap\(\)|\.expect\(' <path>` — Rust unwrap
 - `grep -nE 'uses: [^@]*@v[0-9]' .github/workflows/*.yml` — tag-pinned actions
+
+For `.py` files (`core` or `§A`-inherited-only diffs don't apply; this is Python-specific), call `mcp__code-inference-query__check_against_standards` once with the new/changed function bodies as `code` and `sections=["§3", "§6", "§13", "§16"]` before reasoning about those four sections manually — it's a deterministic AST check, cheaper and more precise than grep for function length, ambiguous names, bare `except`, and mutable defaults. Treat its findings as hard violations directly; still use retrieval (Step 3) for the sections it doesn't cover.
 
 Record line numbers and excerpts for every match.
 
