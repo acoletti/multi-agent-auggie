@@ -5,6 +5,7 @@ per-defect-signal coverage logic against hand-crafted synthesis
 strings. They do NOT require a real /tmp/cr_eval/ trial directory
 — they construct the data structures directly.
 """
+
 import importlib.util
 import os
 import re
@@ -62,7 +63,6 @@ def test_invalid_regex_in_catalog_fails_loud():
         score.compile_catalog(bad_catalog)
 
 
-
 def test_score_synthesis_witness_demotes_absent_defect():
     score = load_score_module()
     catalog = [{"id": "D04", "grep_signal": r"missing.*timeout"}]
@@ -96,9 +96,17 @@ def test_score_synthesis_backcompat_no_target():
 def test_reliability_factor_clamped_at_zero():
     score = load_score_module()
     trial = score.Trial(
-        sid="x", mode="A", valid=True, coverage_count=5, coverage_ids=set(),
-        false_positives=[], schema_valid=True, banner_present=True,
-        slot_drop_count=12, phase4_status="ok", wall_clock_seconds=0,
+        sid="x",
+        mode="A",
+        valid=True,
+        coverage_count=5,
+        coverage_ids=set(),
+        false_positives=[],
+        schema_valid=True,
+        banner_present=True,
+        slot_drop_count=12,
+        phase4_status="ok",
+        wall_clock_seconds=0,
     )
     assert trial.reliability_factor == 0.0
     assert trial.adjusted_coverage == 0.0
@@ -106,13 +114,22 @@ def test_reliability_factor_clamped_at_zero():
 
 def test_aggregate_mean_false_positives():
     score = load_score_module()
+
     def mk(fp_count):
         return score.Trial(
-            sid="x", mode="A", valid=True, coverage_count=5, coverage_ids=set(),
+            sid="x",
+            mode="A",
+            valid=True,
+            coverage_count=5,
+            coverage_ids=set(),
             false_positives=[{"id": "Dx", "snippet": "s"}] * fp_count,
-            schema_valid=True, banner_present=True, slot_drop_count=0,
-            phase4_status="ok", wall_clock_seconds=0,
+            schema_valid=True,
+            banner_present=True,
+            slot_drop_count=0,
+            phase4_status="ok",
+            wall_clock_seconds=0,
         )
+
     agg = score.aggregate_per_mode([mk(0), mk(1), mk(2)])
     assert agg["A"]["mean_false_positives"] == 1.0
 
@@ -120,9 +137,17 @@ def test_aggregate_mean_false_positives():
 def test_reliability_factor_at_max_drop():
     score = load_score_module()
     trial = score.Trial(
-        sid="x", mode="A", valid=True, coverage_count=5, coverage_ids=set(),
-        false_positives=[], schema_valid=True, banner_present=True,
-        slot_drop_count=8, phase4_status="ok", wall_clock_seconds=0,
+        sid="x",
+        mode="A",
+        valid=True,
+        coverage_count=5,
+        coverage_ids=set(),
+        false_positives=[],
+        schema_valid=True,
+        banner_present=True,
+        slot_drop_count=8,
+        phase4_status="ok",
+        wall_clock_seconds=0,
     )
     # slot_drop_count=8 is the maximum organic value (4 phase2 + 4 phase3 drops).
     # Formula: max(0.0, 1.0 - (8 / 8)) == max(0.0, 0.0) == 0.0 — natural zero, not a clamp.
@@ -133,8 +158,8 @@ def test_reliability_factor_at_max_drop():
 def test_scan_jsonl_catches_multiedit_and_edit():
     import importlib.util as ilu
     import json
-    import tempfile
     import os
+    import tempfile
     from pathlib import Path
 
     repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -144,15 +169,34 @@ def test_scan_jsonl_catches_multiedit_and_edit():
     spec.loader.exec_module(mod)
 
     events = [
-        {"timestamp": "2026-01-01T00:00:00Z", "message": {"content": [
-            {"type": "tool_use", "name": "MultiEdit", "input": {"file_path": "/repo/src/foo.py"}}
-        ]}},
-        {"timestamp": "2026-01-01T00:00:01Z", "message": {"content": [
-            {"type": "tool_use", "name": "Edit", "input": {"file_path": "/repo/src/bar.py"}}
-        ]}},
-        {"timestamp": "2026-01-01T00:00:02Z", "message": {"content": [
-            {"type": "tool_use", "name": "Read", "input": {"file_path": "/repo/src/baz.py"}}
-        ]}},
+        {
+            "timestamp": "2026-01-01T00:00:00Z",
+            "message": {
+                "content": [
+                    {
+                        "type": "tool_use",
+                        "name": "MultiEdit",
+                        "input": {"file_path": "/repo/src/foo.py"},
+                    }
+                ]
+            },
+        },
+        {
+            "timestamp": "2026-01-01T00:00:01Z",
+            "message": {
+                "content": [
+                    {"type": "tool_use", "name": "Edit", "input": {"file_path": "/repo/src/bar.py"}}
+                ]
+            },
+        },
+        {
+            "timestamp": "2026-01-01T00:00:02Z",
+            "message": {
+                "content": [
+                    {"type": "tool_use", "name": "Read", "input": {"file_path": "/repo/src/baz.py"}}
+                ]
+            },
+        },
     ]
     with tempfile.NamedTemporaryFile(mode="w", suffix=".jsonl", delete=False) as f:
         for ev in events:

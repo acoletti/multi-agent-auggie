@@ -74,16 +74,22 @@ import time
 
 # ──────────────────────────── Tunables ────────────────────────────
 SCHEMA_VERSION = "1"
-NUDGE_AT = 1          # additionalContext nudge fires once dirty + new prompt
-BLOCK_AT = 3          # exit-2 block fires at this count (UserPromptSubmit only)
+NUDGE_AT = 1  # additionalContext nudge fires once dirty + new prompt
+BLOCK_AT = 3  # exit-2 block fires at this count (UserPromptSubmit only)
 SESSION_TTL_DAYS = 7  # state.json sessions older than this are pruned on read
-LOCK_TIMEOUT_MS = 500 # max ms to wait for state-file lock
-MIN_AUGGIE_VERSION = (0, 0, 0)  # soft floor — never warns today; raise once Auggie publishes a hook-schema floor
+LOCK_TIMEOUT_MS = 500  # max ms to wait for state-file lock
+MIN_AUGGIE_VERSION = (
+    0,
+    0,
+    0,
+)  # soft floor — never warns today; raise once Auggie publishes a hook-schema floor
 RESUME_REQUIRED_TTL_S = 3600  # resume_required nudge expires 1h after last save
 
 # Worktree prune tunables (§18 + Implementer debate; SessionStart only):
-WORKTREE_TTL_DAYS = 7        # implement worktrees idle longer than this are eligible for prune
-WORKTREE_MAX_ACTIVE = 10     # hard cap on simultaneously-tracked implement worktrees; LRU eviction over this
+WORKTREE_TTL_DAYS = 7  # implement worktrees idle longer than this are eligible for prune
+WORKTREE_MAX_ACTIVE = (
+    10  # hard cap on simultaneously-tracked implement worktrees; LRU eviction over this
+)
 WORKTREE_BASENAME = ".worktrees"
 WORKTREE_IMPLEMENT_PREFIX = "implement-"
 
@@ -129,11 +135,7 @@ def main() -> int:
     except Exception:
         return 0  # malformed input — fail open
 
-    event_name = (
-        os.environ.get("AUGMENT_HOOK_EVENT")
-        or event.get("hook_event_name")
-        or ""
-    )
+    event_name = os.environ.get("AUGMENT_HOOK_EVENT") or event.get("hook_event_name") or ""
     project_dir = os.environ.get("AUGMENT_PROJECT_DIR") or os.getcwd()
     state_path = pathlib.Path(project_dir) / ".augment" / ".shepherd" / "state.json"
     try:
@@ -166,6 +168,7 @@ def main() -> int:
 
 # ──────────────────────────── Event handlers ────────────────────────────
 
+
 def _on_session_start(state_path: pathlib.Path, session_id: str) -> int:
     version = _detect_auggie_version()
     if version and version < MIN_AUGGIE_VERSION:
@@ -189,13 +192,9 @@ def _on_session_start(state_path: pathlib.Path, session_id: str) -> int:
     return 0
 
 
-def _on_user_prompt_submit(
-    state_path: pathlib.Path, session_id: str, event: dict
-) -> int:
+def _on_user_prompt_submit(state_path: pathlib.Path, session_id: str, event: dict) -> int:
     prompt = event.get("prompt") or event.get("user_prompt") or ""
-    prompt_hash = (
-        hashlib.sha256(prompt.encode("utf-8")).hexdigest()[:16] if prompt else None
-    )
+    prompt_hash = hashlib.sha256(prompt.encode("utf-8")).hexdigest()[:16] if prompt else None
 
     with _state_lock(state_path):
         state = _read_state(state_path)
@@ -220,9 +219,7 @@ def _on_user_prompt_submit(
 
             if resume_required:
                 resume_sid = (
-                    record.get("last_sid")
-                    or record.get("review_session_id")
-                    or "<unknown>"
+                    record.get("last_sid") or record.get("review_session_id") or "<unknown>"
                 )
                 hint = (
                     f"RESUME-REQUIRED: prior review-context session "
@@ -233,20 +230,17 @@ def _on_user_prompt_submit(
                     f"keys rather than answering from residual context."
                 )
                 print(
-                    json.dumps(
-                        {
-                            "hookSpecificOutput": {
-                                "hookEventName": "UserPromptSubmit",
-                                "additionalContext": hint,
-                            }
+                    json.dumps({
+                        "hookSpecificOutput": {
+                            "hookEventName": "UserPromptSubmit",
+                            "additionalContext": hint,
                         }
-                    )
+                    })
                 )
             return 0
 
         already_nudged_this_prompt = (
-            prompt_hash is not None
-            and record.get("last_prompt_hash") == prompt_hash
+            prompt_hash is not None and record.get("last_prompt_hash") == prompt_hash
         )
         if not already_nudged_this_prompt:
             record["nudge_count"] = int(record.get("nudge_count") or 0) + 1
@@ -281,21 +275,17 @@ def _on_user_prompt_submit(
             f"mcp__review-context__review_save_session({{session_id: '{review_sid}'}})."
         )
         print(
-            json.dumps(
-                {
-                    "hookSpecificOutput": {
-                        "hookEventName": "UserPromptSubmit",
-                        "additionalContext": nudge,
-                    }
+            json.dumps({
+                "hookSpecificOutput": {
+                    "hookEventName": "UserPromptSubmit",
+                    "additionalContext": nudge,
                 }
-            )
+            })
         )
     return 0
 
 
-def _on_session_end(
-    state_path: pathlib.Path, session_id: str, event: dict
-) -> int:
+def _on_session_end(state_path: pathlib.Path, session_id: str, event: dict) -> int:
     """Print a single-line activity summary to stderr at session end.
 
     Pure observability — SessionEnd has no decision control. stderr is shown
@@ -348,9 +338,7 @@ def _on_session_end(
     return 0
 
 
-def _on_stop(
-    state_path: pathlib.Path, session_id: str, event: dict
-) -> int:
+def _on_stop(state_path: pathlib.Path, session_id: str, event: dict) -> int:
     # Re-entry guard: if we already emitted a block this Stop cycle, exit 0 to
     # allow the next stop attempt — otherwise the agent can loop indefinitely
     # on the same block.
@@ -378,9 +366,7 @@ def _on_stop(
     return 0
 
 
-def _on_post_tool_use(
-    state_path: pathlib.Path, session_id: str, event: dict
-) -> int:
+def _on_post_tool_use(state_path: pathlib.Path, session_id: str, event: dict) -> int:
     tool_name = _normalize_tool_name(event.get("tool_name") or "")
     tracked = (
         TOOL_REVIEW_SAVE,
@@ -455,6 +441,7 @@ def _on_post_tool_use(
 
 # ──────────────────────────── State I/O ────────────────────────────
 
+
 def _empty_session_record() -> dict:
     now = time.time()
     return {
@@ -498,7 +485,7 @@ def _write_state(state_path: pathlib.Path, state: dict) -> None:
         json.dumps(state, ensure_ascii=False, sort_keys=True, indent=2),
         encoding="utf-8",
     )
-    os.replace(tmp, state_path)
+    pathlib.Path(tmp).replace(state_path)
 
 
 class _state_lock:
@@ -513,7 +500,7 @@ class _state_lock:
         self._lock_path = state_path.with_suffix(state_path.suffix + ".lock")
         self._fh = None
 
-    def __enter__(self) -> "_state_lock":
+    def __enter__(self) -> _state_lock:
         try:
             self._fh = self._lock_path.open("a+")
         except Exception:
@@ -526,7 +513,8 @@ class _state_lock:
                 return self
             except (BlockingIOError, OSError) as e:
                 if isinstance(e, OSError) and e.errno not in (
-                    errno.EAGAIN, errno.EWOULDBLOCK,
+                    errno.EAGAIN,
+                    errno.EWOULDBLOCK,
                 ):
                     return self
                 if time.time() >= deadline:
@@ -550,7 +538,8 @@ def _gc_stale(state: dict) -> None:
     cutoff = time.time() - SESSION_TTL_DAYS * 24 * 3600
     sessions = state.get("sessions") or {}
     stale = [
-        sid for sid, rec in sessions.items()
+        sid
+        for sid, rec in sessions.items()
         if isinstance(rec, dict) and float(rec.get("updated_at") or 0) < cutoff
     ]
     for sid in stale:
@@ -613,7 +602,9 @@ def _prune_implement_worktrees(project_dir: pathlib.Path) -> None:
             try:
                 subprocess.run(
                     ["git", "worktree", "remove", "--force", str(path)],
-                    capture_output=True, text=True, timeout=10,
+                    capture_output=True,
+                    text=True,
+                    timeout=10,
                     cwd=str(project_dir),
                 )
             except Exception:
@@ -624,11 +615,14 @@ def _prune_implement_worktrees(project_dir: pathlib.Path) -> None:
 
 # ──────────────────────────── Helpers ────────────────────────────
 
+
 def _detect_auggie_version() -> tuple[int, int, int] | None:
     try:
         result = subprocess.run(
             ["auggie", "--version"],
-            capture_output=True, text=True, timeout=2,
+            capture_output=True,
+            text=True,
+            timeout=2,
         )
         out = (result.stdout or result.stderr or "").strip()
         m = re.search(r"(\d+)\.(\d+)\.(\d+)", out)

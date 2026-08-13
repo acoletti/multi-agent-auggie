@@ -71,9 +71,7 @@ def _read_tracker_lines(project_dir: pathlib.Path, session_id: str) -> list[dict
     return [json.loads(line) for line in p.read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
-def _seed_failures(
-    project_dir: pathlib.Path, session_id: str, entries: list[dict]
-) -> None:
+def _seed_failures(project_dir: pathlib.Path, session_id: str, entries: list[dict]) -> None:
     p = _tracker_path(project_dir, session_id)
     p.parent.mkdir(parents=True, exist_ok=True)
     with p.open("w", encoding="utf-8") as f:
@@ -90,16 +88,20 @@ class RecursionGuardTests(unittest.TestCase):
             state_path = project / ".augment" / ".shepherd" / "state.json"
             state_path.parent.mkdir(parents=True, exist_ok=True)
             state_path.write_text("{}")
-            code, out, _err = _run_hook({
-                "hook_event_name": "PostToolUse",
-                "session_id": "sess-RG1",
-                "tool_name": "save-file",
-                "tool_input": {"path": str(state_path)},
-            }, project)
+            code, out, _err = _run_hook(
+                {
+                    "hook_event_name": "PostToolUse",
+                    "session_id": "sess-RG1",
+                    "tool_name": "save-file",
+                    "tool_input": {"path": str(state_path)},
+                },
+                project,
+            )
             self.assertEqual(code, 0)
             self.assertEqual(out.strip(), "")
             self.assertEqual(
-                _read_tracker_lines(project, "sess-RG1"), [],
+                _read_tracker_lines(project, "sess-RG1"),
+                [],
                 "save-file to .augment/.shepherd/ must not record to tracker",
             )
 
@@ -109,12 +111,15 @@ class RecursionGuardTests(unittest.TestCase):
             target = project / ".augment" / ".failure-tracker" / "test.jsonl"
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text("")
-            code, out, _err = _run_hook({
-                "hook_event_name": "PostToolUse",
-                "session_id": "sess-RG2",
-                "tool_name": "save-file",
-                "tool_input": {"path": str(target)},
-            }, project)
+            code, out, _err = _run_hook(
+                {
+                    "hook_event_name": "PostToolUse",
+                    "session_id": "sess-RG2",
+                    "tool_name": "save-file",
+                    "tool_input": {"path": str(target)},
+                },
+                project,
+            )
             self.assertEqual(code, 0)
             self.assertEqual(out.strip(), "")
 
@@ -124,12 +129,15 @@ class RecursionGuardTests(unittest.TestCase):
             target = project / ".augment" / "state" / "foo.json"
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text("{}")
-            code, out, _err = _run_hook({
-                "hook_event_name": "PostToolUse",
-                "session_id": "sess-RG3",
-                "tool_name": "str-replace-editor",
-                "tool_input": {"path": str(target)},
-            }, project)
+            code, out, _err = _run_hook(
+                {
+                    "hook_event_name": "PostToolUse",
+                    "session_id": "sess-RG3",
+                    "tool_name": "str-replace-editor",
+                    "tool_input": {"path": str(target)},
+                },
+                project,
+            )
             self.assertEqual(code, 0)
             self.assertEqual(out.strip(), "")
 
@@ -143,27 +151,35 @@ class NamespacedBucketTests(unittest.TestCase):
             project = pathlib.Path(td)
             session = "sess-NB1"
             now = time.time()
-            _seed_failures(project, session, [
-                {
-                    "ts": now - 10,
-                    "kind": "bash",
-                    "key": "npm run",
-                    "cmd_prefix": "npm run",
-                    "stderr_excerpt": "ENOENT",
-                }
-                for _ in range(5)
-            ])
+            _seed_failures(
+                project,
+                session,
+                [
+                    {
+                        "ts": now - 10,
+                        "kind": "bash",
+                        "key": "npm run",
+                        "cmd_prefix": "npm run",
+                        "stderr_excerpt": "ENOENT",
+                    }
+                    for _ in range(5)
+                ],
+            )
             target = project / "foo.py"
             target.write_text("x = 1\n")
-            code, out, _err = _run_hook({
-                "hook_event_name": "PostToolUse",
-                "session_id": session,
-                "tool_name": "str-replace-editor",
-                "tool_input": {"path": str(target)},
-            }, project)
+            code, out, _err = _run_hook(
+                {
+                    "hook_event_name": "PostToolUse",
+                    "session_id": session,
+                    "tool_name": "str-replace-editor",
+                    "tool_input": {"path": str(target)},
+                },
+                project,
+            )
             self.assertEqual(code, 0)
             self.assertEqual(
-                out.strip(), "",
+                out.strip(),
+                "",
                 "5 launch-process failures must not block an unrelated str-replace-editor",
             )
 
@@ -173,23 +189,29 @@ class NamespacedBucketTests(unittest.TestCase):
             project = pathlib.Path(td)
             session = "sess-NB2"
             now = time.time()
-            _seed_failures(project, session, [
+            _seed_failures(
+                project,
+                session,
+                [
+                    {
+                        "ts": now - 10,
+                        "kind": "edit",
+                        "key": "str-replace-editor:/tmp/foo.py",
+                        "stderr_excerpt": "syntax error",
+                    }
+                    for _ in range(5)
+                ],
+            )
+            code, out, err = _run_hook(
                 {
-                    "ts": now - 10,
-                    "kind": "edit",
-                    "key": f"str-replace-editor:/tmp/foo.py",
-                    "stderr_excerpt": "syntax error",
-                }
-                for _ in range(5)
-            ])
-            code, out, err = _run_hook({
-                "hook_event_name": "PreToolUse",
-                "session_id": session,
-                "tool_name": "launch-process",
-                "tool_input": {"command": "npm run dev"},
-            }, project)
-            self.assertEqual(code, 0,
-                             "launch-process decide() must not see edit-bucket failures")
+                    "hook_event_name": "PreToolUse",
+                    "session_id": session,
+                    "tool_name": "launch-process",
+                    "tool_input": {"command": "npm run dev"},
+                },
+                project,
+            )
+            self.assertEqual(code, 0, "launch-process decide() must not see edit-bucket failures")
             self.assertEqual(out.strip(), "")
             self.assertEqual(err.strip(), "")
 
@@ -203,27 +225,35 @@ class PerToolPathKeyingTests(unittest.TestCase):
             session = "sess-PTPK1"
             now = time.time()
             # Seed 1 failure for each of 5 different paths.
-            _seed_failures(project, session, [
-                {
-                    "ts": now - 10,
-                    "kind": "edit",
-                    "key": f"str-replace-editor:/tmp/file_{i}.py",
-                    "stderr_excerpt": "previous syntax error",
-                }
-                for i in range(5)
-            ])
+            _seed_failures(
+                project,
+                session,
+                [
+                    {
+                        "ts": now - 10,
+                        "kind": "edit",
+                        "key": f"str-replace-editor:/tmp/file_{i}.py",
+                        "stderr_excerpt": "previous syntax error",
+                    }
+                    for i in range(5)
+                ],
+            )
             # Now PostToolUse for a 6th distinct file — its counter is 0, must pass.
             target = project / "file_6.py"
             target.write_text("y = 2\n")  # valid Python so validator passes
-            code, out, _err = _run_hook({
-                "hook_event_name": "PostToolUse",
-                "session_id": session,
-                "tool_name": "str-replace-editor",
-                "tool_input": {"path": str(target)},
-            }, project)
+            code, out, _err = _run_hook(
+                {
+                    "hook_event_name": "PostToolUse",
+                    "session_id": session,
+                    "tool_name": "str-replace-editor",
+                    "tool_input": {"path": str(target)},
+                },
+                project,
+            )
             self.assertEqual(code, 0)
             self.assertEqual(
-                out.strip(), "",
+                out.strip(),
+                "",
                 "5 unrelated paths must not affect a 6th path's counter",
             )
 
@@ -238,25 +268,30 @@ class PerToolPathKeyingTests(unittest.TestCase):
             # The validator runs at PostToolUse; the script also records the failure.
             # Fire 3 times — the 3rd should hit BLOCK_AT and emit decision:"block".
             for _ in range(3):
-                code, out, _err = _run_hook({
-                    "hook_event_name": "PostToolUse",
-                    "session_id": session,
-                    "tool_name": "save-file",
-                    "tool_input": {"path": str(target)},
-                }, project)
+                code, out, _err = _run_hook(
+                    {
+                        "hook_event_name": "PostToolUse",
+                        "session_id": session,
+                        "tool_name": "save-file",
+                        "tool_input": {"path": str(target)},
+                    },
+                    project,
+                )
                 self.assertEqual(code, 0)
             # The 3rd call's stdout should be decision:"block" JSON.
             # (We re-fire here to deterministically inspect the 3rd response.)
             # Note: the previous loop's `out` was reset each iteration; we re-fire to
             # capture. Counter is now at 3, validator still fails → decision block.
-            code, out, _err = _run_hook({
-                "hook_event_name": "PostToolUse",
-                "session_id": session,
-                "tool_name": "save-file",
-                "tool_input": {"path": str(target)},
-            }, project)
-            self.assertEqual(code, 0,
-                             "PostToolUse never exit-2s — uses decision:'block' instead")
+            code, out, _err = _run_hook(
+                {
+                    "hook_event_name": "PostToolUse",
+                    "session_id": session,
+                    "tool_name": "save-file",
+                    "tool_input": {"path": str(target)},
+                },
+                project,
+            )
+            self.assertEqual(code, 0, "PostToolUse never exit-2s — uses decision:'block' instead")
             payload = json.loads(out.strip())
             self.assertEqual(payload.get("decision"), "block")
             self.assertIn("broken.py", payload.get("reason", ""))
@@ -270,16 +305,28 @@ class LaunchProcessRegressionTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             project = pathlib.Path(td)
             session = "sess-BR1"
-            _seed_failures(project, session, [
-                {"ts": time.time() - 5, "kind": "bash", "key": "pytest",
-                 "cmd_prefix": "pytest", "stderr_excerpt": "ImportError"}
-            ])
-            code, out, err = _run_hook({
-                "hook_event_name": "PreToolUse",
-                "session_id": session,
-                "tool_name": "launch-process",
-                "tool_input": {"command": "pytest -x tests/"},
-            }, project)
+            _seed_failures(
+                project,
+                session,
+                [
+                    {
+                        "ts": time.time() - 5,
+                        "kind": "bash",
+                        "key": "pytest",
+                        "cmd_prefix": "pytest",
+                        "stderr_excerpt": "ImportError",
+                    }
+                ],
+            )
+            code, out, err = _run_hook(
+                {
+                    "hook_event_name": "PreToolUse",
+                    "session_id": session,
+                    "tool_name": "launch-process",
+                    "tool_input": {"command": "pytest -x tests/"},
+                },
+                project,
+            )
             self.assertEqual(code, 0)
             self.assertEqual(out.strip(), "")
             self.assertEqual(err.strip(), "")
@@ -289,23 +336,41 @@ class LaunchProcessRegressionTests(unittest.TestCase):
             project = pathlib.Path(td)
             session = "sess-BR2"
             now = time.time()
-            _seed_failures(project, session, [
-                {"ts": now - 5, "kind": "bash", "key": "pytest",
-                 "cmd_prefix": "pytest", "stderr_excerpt": "fail 1"},
-                {"ts": now - 4, "kind": "bash", "key": "pytest",
-                 "cmd_prefix": "pytest", "stderr_excerpt": "fail 2"},
-            ])
-            code, out, _err = _run_hook({
-                "hook_event_name": "PreToolUse",
-                "session_id": session,
-                "tool_name": "launch-process",
-                "tool_input": {"command": "pytest -x tests/"},
-            }, project)
+            _seed_failures(
+                project,
+                session,
+                [
+                    {
+                        "ts": now - 5,
+                        "kind": "bash",
+                        "key": "pytest",
+                        "cmd_prefix": "pytest",
+                        "stderr_excerpt": "fail 1",
+                    },
+                    {
+                        "ts": now - 4,
+                        "kind": "bash",
+                        "key": "pytest",
+                        "cmd_prefix": "pytest",
+                        "stderr_excerpt": "fail 2",
+                    },
+                ],
+            )
+            code, out, _err = _run_hook(
+                {
+                    "hook_event_name": "PreToolUse",
+                    "session_id": session,
+                    "tool_name": "launch-process",
+                    "tool_input": {"command": "pytest -x tests/"},
+                },
+                project,
+            )
             self.assertEqual(code, 0)
             payload = json.loads(out.strip())
             self.assertIn("hookSpecificOutput", payload)
             self.assertEqual(
-                payload["hookSpecificOutput"]["hookEventName"], "PreToolUse",
+                payload["hookSpecificOutput"]["hookEventName"],
+                "PreToolUse",
             )
             self.assertIn("NUDGE", payload["hookSpecificOutput"]["additionalContext"])
 
@@ -314,19 +379,32 @@ class LaunchProcessRegressionTests(unittest.TestCase):
             project = pathlib.Path(td)
             session = "sess-BR3"
             now = time.time()
-            _seed_failures(project, session, [
-                {"ts": now - i, "kind": "bash", "key": "pytest",
-                 "cmd_prefix": "pytest", "stderr_excerpt": f"fail {i}"}
-                for i in range(3)
-            ])
-            code, _out, err = _run_hook({
-                "hook_event_name": "PreToolUse",
-                "session_id": session,
-                "tool_name": "launch-process",
-                "tool_input": {"command": "pytest -x tests/"},
-            }, project)
-            self.assertEqual(code, 2,
-                             "PreToolUse:launch-process BLOCK_AT exits 2 to deny tool execution")
+            _seed_failures(
+                project,
+                session,
+                [
+                    {
+                        "ts": now - i,
+                        "kind": "bash",
+                        "key": "pytest",
+                        "cmd_prefix": "pytest",
+                        "stderr_excerpt": f"fail {i}",
+                    }
+                    for i in range(3)
+                ],
+            )
+            code, _out, err = _run_hook(
+                {
+                    "hook_event_name": "PreToolUse",
+                    "session_id": session,
+                    "tool_name": "launch-process",
+                    "tool_input": {"command": "pytest -x tests/"},
+                },
+                project,
+            )
+            self.assertEqual(
+                code, 2, "PreToolUse:launch-process BLOCK_AT exits 2 to deny tool execution"
+            )
             self.assertIn("RETRY BLOCKED", err)
 
     def test_empty_data_failures_do_not_count_toward_threshold(self):
@@ -342,18 +420,30 @@ class LaunchProcessRegressionTests(unittest.TestCase):
             now = time.time()
             # 5 empty-data entries: exit_code=None, stderr_excerpt="".
             # If counted, this would HARD_ESCALATE (5 >= ESCALATE_AT).
-            _seed_failures(project, session, [
-                {"ts": now - i, "kind": "bash", "key": "git add",
-                 "cmd_prefix": "git add", "exit_code": None,
-                 "stderr_excerpt": ""}
-                for i in range(5)
-            ])
-            code, out, err = _run_hook({
-                "hook_event_name": "PreToolUse",
-                "session_id": session,
-                "tool_name": "launch-process",
-                "tool_input": {"command": "git add foo.py"},
-            }, project)
+            _seed_failures(
+                project,
+                session,
+                [
+                    {
+                        "ts": now - i,
+                        "kind": "bash",
+                        "key": "git add",
+                        "cmd_prefix": "git add",
+                        "exit_code": None,
+                        "stderr_excerpt": "",
+                    }
+                    for i in range(5)
+                ],
+            )
+            code, out, err = _run_hook(
+                {
+                    "hook_event_name": "PreToolUse",
+                    "session_id": session,
+                    "tool_name": "launch-process",
+                    "tool_input": {"command": "git add foo.py"},
+                },
+                project,
+            )
             self.assertEqual(code, 0, "5 empty-data entries must NOT escalate")
             self.assertEqual(out.strip(), "")
             self.assertEqual(err.strip(), "")
@@ -365,32 +455,64 @@ class LaunchProcessRegressionTests(unittest.TestCase):
             project = pathlib.Path(td)
             session = "sess-MIXED"
             now = time.time()
-            _seed_failures(project, session, [
-                # noise
-                {"ts": now - 10, "kind": "bash", "key": "pytest",
-                 "cmd_prefix": "pytest", "exit_code": None, "stderr_excerpt": ""},
-                # real failure 1
-                {"ts": now - 8, "kind": "bash", "key": "pytest",
-                 "cmd_prefix": "pytest", "exit_code": 1,
-                 "stderr_excerpt": "ImportError: foo"},
-                # noise
-                {"ts": now - 5, "kind": "bash", "key": "pytest",
-                 "cmd_prefix": "pytest", "exit_code": None, "stderr_excerpt": ""},
-                # real failure 2
-                {"ts": now - 2, "kind": "bash", "key": "pytest",
-                 "cmd_prefix": "pytest", "exit_code": 1,
-                 "stderr_excerpt": "AssertionError"},
-            ])
-            code, out, _err = _run_hook({
-                "hook_event_name": "PreToolUse",
-                "session_id": session,
-                "tool_name": "launch-process",
-                "tool_input": {"command": "pytest -x tests/"},
-            }, project)
+            _seed_failures(
+                project,
+                session,
+                [
+                    # noise
+                    {
+                        "ts": now - 10,
+                        "kind": "bash",
+                        "key": "pytest",
+                        "cmd_prefix": "pytest",
+                        "exit_code": None,
+                        "stderr_excerpt": "",
+                    },
+                    # real failure 1
+                    {
+                        "ts": now - 8,
+                        "kind": "bash",
+                        "key": "pytest",
+                        "cmd_prefix": "pytest",
+                        "exit_code": 1,
+                        "stderr_excerpt": "ImportError: foo",
+                    },
+                    # noise
+                    {
+                        "ts": now - 5,
+                        "kind": "bash",
+                        "key": "pytest",
+                        "cmd_prefix": "pytest",
+                        "exit_code": None,
+                        "stderr_excerpt": "",
+                    },
+                    # real failure 2
+                    {
+                        "ts": now - 2,
+                        "kind": "bash",
+                        "key": "pytest",
+                        "cmd_prefix": "pytest",
+                        "exit_code": 1,
+                        "stderr_excerpt": "AssertionError",
+                    },
+                ],
+            )
+            code, out, _err = _run_hook(
+                {
+                    "hook_event_name": "PreToolUse",
+                    "session_id": session,
+                    "tool_name": "launch-process",
+                    "tool_input": {"command": "pytest -x tests/"},
+                },
+                project,
+            )
             self.assertEqual(code, 0)
             payload = json.loads(out.strip())
-            self.assertIn("NUDGE", payload["hookSpecificOutput"]["additionalContext"],
-                          "2 real failures (ignoring 2 empty-data entries) = NUDGE_AT")
+            self.assertIn(
+                "NUDGE",
+                payload["hookSpecificOutput"]["additionalContext"],
+                "2 real failures (ignoring 2 empty-data entries) = NUDGE_AT",
+            )
 
     def test_post_tool_use_with_tool_error_records_to_bash_bucket(self):
         """Auggie signals failure via a non-empty `tool_error` on PostToolUse —
@@ -398,14 +520,17 @@ class LaunchProcessRegressionTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             project = pathlib.Path(td)
             session = "sess-BR4"
-            code, _out, _err = _run_hook({
-                "hook_event_name": "PostToolUse",
-                "session_id": session,
-                "tool_name": "launch-process",
-                "tool_input": {"command": "pytest -x"},
-                "tool_error": "ImportError: No module named 'foo'",
-                "tool_response": {"exit_code": 1, "stderr": "ImportError"},
-            }, project)
+            code, _out, _err = _run_hook(
+                {
+                    "hook_event_name": "PostToolUse",
+                    "session_id": session,
+                    "tool_name": "launch-process",
+                    "tool_input": {"command": "pytest -x"},
+                    "tool_error": "ImportError: No module named 'foo'",
+                    "tool_response": {"exit_code": 1, "stderr": "ImportError"},
+                },
+                project,
+            )
             self.assertEqual(code, 0)
             lines = _read_tracker_lines(project, session)
             self.assertEqual(len(lines), 1)
@@ -417,13 +542,16 @@ class LaunchProcessRegressionTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             project = pathlib.Path(td)
             session = "sess-BR5"
-            code, _out, _err = _run_hook({
-                "hook_event_name": "PostToolUse",
-                "session_id": session,
-                "tool_name": "launch-process",
-                "tool_input": {"command": "echo ok"},
-                "tool_response": {"exit_code": 0, "stdout": "ok\n"},
-            }, project)
+            code, _out, _err = _run_hook(
+                {
+                    "hook_event_name": "PostToolUse",
+                    "session_id": session,
+                    "tool_name": "launch-process",
+                    "tool_input": {"command": "echo ok"},
+                    "tool_response": {"exit_code": 0, "stdout": "ok\n"},
+                },
+                project,
+            )
             self.assertEqual(code, 0)
             self.assertEqual(_read_tracker_lines(project, session), [])
 
@@ -457,15 +585,20 @@ class ImplementWorkflowLockfileTests(unittest.TestCase):
             target = project / "broken.py"
             target.write_text("def bad(\n")  # py_compile would fail
 
-            code, out, _err = _run_hook({
-                "hook_event_name": "PostToolUse",
-                "session_id": "sess-LF1",
-                "tool_name": "save-file",
-                "tool_input": {"path": str(target)},
-            }, project, home_override=home)
+            code, out, _err = _run_hook(
+                {
+                    "hook_event_name": "PostToolUse",
+                    "session_id": "sess-LF1",
+                    "tool_name": "save-file",
+                    "tool_input": {"path": str(target)},
+                },
+                project,
+                home_override=home,
+            )
             self.assertEqual(code, 0)
             self.assertEqual(
-                out.strip(), "",
+                out.strip(),
+                "",
                 "Live lockfile must skip the validator — workflow owns validation",
             )
 
@@ -483,12 +616,16 @@ class ImplementWorkflowLockfileTests(unittest.TestCase):
             # Even though we would normally hit BLOCK_AT, the lockfile sniff returns 0
             # BEFORE we ever read the tracker. So no need to seed — the function short-
             # circuits at the start of main().
-            code, _out, err = _run_hook({
-                "hook_event_name": "PreToolUse",
-                "session_id": "sess-LF2",
-                "tool_name": "launch-process",
-                "tool_input": {"command": "pytest -x tests/"},
-            }, project, home_override=home)
+            code, _out, err = _run_hook(
+                {
+                    "hook_event_name": "PreToolUse",
+                    "session_id": "sess-LF2",
+                    "tool_name": "launch-process",
+                    "tool_input": {"command": "pytest -x tests/"},
+                },
+                project,
+                home_override=home,
+            )
             self.assertEqual(code, 0)
             self.assertEqual(err.strip(), "")
 
@@ -510,16 +647,23 @@ class ImplementWorkflowLockfileTests(unittest.TestCase):
             target = project / "broken.py"
             target.write_text("def bad(\n")
 
-            code, out, _err = _run_hook({
-                "hook_event_name": "PostToolUse",
-                "session_id": "sess-LF3",
-                "tool_name": "save-file",
-                "tool_input": {"path": str(target)},
-            }, project, home_override=home)
+            code, out, _err = _run_hook(
+                {
+                    "hook_event_name": "PostToolUse",
+                    "session_id": "sess-LF3",
+                    "tool_name": "save-file",
+                    "tool_input": {"path": str(target)},
+                },
+                project,
+                home_override=home,
+            )
             self.assertEqual(code, 0)
             payload = json.loads(out.strip())
-            self.assertEqual(payload.get("decision"), "block",
-                             "Stale lockfile must NOT cause skip — validator should fire")
+            self.assertEqual(
+                payload.get("decision"),
+                "block",
+                "Stale lockfile must NOT cause skip — validator should fire",
+            )
 
     def test_no_lockfile_does_not_skip(self):
         """No lockfile at all → normal hook behavior preserved (regression guard)."""
@@ -533,12 +677,16 @@ class ImplementWorkflowLockfileTests(unittest.TestCase):
             target = project / "broken.py"
             target.write_text("def bad(\n")
 
-            code, out, _err = _run_hook({
-                "hook_event_name": "PostToolUse",
-                "session_id": "sess-LF4",
-                "tool_name": "save-file",
-                "tool_input": {"path": str(target)},
-            }, project, home_override=home)
+            code, out, _err = _run_hook(
+                {
+                    "hook_event_name": "PostToolUse",
+                    "session_id": "sess-LF4",
+                    "tool_name": "save-file",
+                    "tool_input": {"path": str(target)},
+                },
+                project,
+                home_override=home,
+            )
             self.assertEqual(code, 0)
             payload = json.loads(out.strip())
             self.assertEqual(payload.get("decision"), "block")
@@ -557,19 +705,22 @@ class ImplementWorkflowLockfileTests(unittest.TestCase):
             target = project / "broken.py"
             target.write_text("def bad(\n")
 
-            code, out, _err = _run_hook({
-                "hook_event_name": "PostToolUse",
-                "session_id": "sess-LF5",
-                "tool_name": "save-file",
-                "tool_input": {"path": str(target)},
-            }, project, home_override=home)
+            code, out, _err = _run_hook(
+                {
+                    "hook_event_name": "PostToolUse",
+                    "session_id": "sess-LF5",
+                    "tool_name": "save-file",
+                    "tool_input": {"path": str(target)},
+                },
+                project,
+                home_override=home,
+            )
             self.assertEqual(code, 0)
             payload = json.loads(out.strip())
             self.assertEqual(payload.get("decision"), "block")
 
 
 class FailOpenTests(unittest.TestCase):
-
     def test_malformed_stdin_exits_zero(self):
         with tempfile.TemporaryDirectory() as td:
             project = pathlib.Path(td)
@@ -588,24 +739,30 @@ class FailOpenTests(unittest.TestCase):
     def test_unknown_tool_is_noop(self):
         with tempfile.TemporaryDirectory() as td:
             project = pathlib.Path(td)
-            code, out, _err = _run_hook({
-                "hook_event_name": "PreToolUse",
-                "session_id": "sess-FO1",
-                "tool_name": "FutureTool",
-                "tool_input": {"command": "anything"},
-            }, project)
+            code, out, _err = _run_hook(
+                {
+                    "hook_event_name": "PreToolUse",
+                    "session_id": "sess-FO1",
+                    "tool_name": "FutureTool",
+                    "tool_input": {"command": "anything"},
+                },
+                project,
+            )
             self.assertEqual(code, 0)
             self.assertEqual(out.strip(), "")
 
     def test_post_tool_use_without_path_is_noop(self):
         with tempfile.TemporaryDirectory() as td:
             project = pathlib.Path(td)
-            code, out, _err = _run_hook({
-                "hook_event_name": "PostToolUse",
-                "session_id": "sess-FO2",
-                "tool_name": "save-file",
-                "tool_input": {},  # no path
-            }, project)
+            code, out, _err = _run_hook(
+                {
+                    "hook_event_name": "PostToolUse",
+                    "session_id": "sess-FO2",
+                    "tool_name": "save-file",
+                    "tool_input": {},  # no path
+                },
+                project,
+            )
             self.assertEqual(code, 0)
             self.assertEqual(out.strip(), "")
 

@@ -69,6 +69,18 @@ A prioritized, ordered list of implementation steps:
 | 2 | ... | ... | ... | ... |
 | ... | ... | ... | ... | ... |
 
+#### Blocked: Standards Violations
+
+*Include this subsection only when the orchestrator supplied a `## Standards Hard Gate (armed)` header in your prompt. Omit it entirely otherwise — do not write "none" or a placeholder.*
+
+Deterministic detector findings from `check_against_standards`. Any roadmap step that would preserve or introduce one of these MUST appear here rather than in the table above, showing the detector's suggestion instead of the step's original recommendation.
+
+| § | File:Line | Violation | Required Fix |
+|---|-----------|-----------|--------------|
+| ... | ... | ... | ... |
+
+These are mechanical, not advisory: they were produced by AST analysis, not by an agent's judgment, and the panel cannot vote them away. Findings marked `info` severity (notably §3.10 walrus opportunities) belong in §IV or §VIII as advice — never in this table. If any unit was reported as `syntax_error`, state that it is **unchecked, not clean**.
+
 ### V. Code Changes Required
 For each file that needs modification, specify:
 - **File**: Path to the file

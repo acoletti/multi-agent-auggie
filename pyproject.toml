@@ -1,0 +1,75 @@
+[project]
+name = "multi-agent-auggie-workflow"
+version = "0.1.0"
+description = "Multi-agent code-review and implementation orchestration harness (Auggie CLI / Augment Code variant)"
+requires-python = ">=3.11"
+
+[dependency-groups]
+dev = ["ruff>=0.6"]
+
+# Lint configuration enforcing code-review/coding-standards.md mechanically.
+# Standards this file enforces are cross-referenced by § number; rules with no
+# § reference are general hygiene. Ported from the sibling multi-agent repo's
+# root pyproject.toml as part of the 2026-08-12 standards-gate harness port.
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+extend-exclude = [".venv", "**/fixtures/**"]
+# Required for PLR1702 (too-many-nested-blocks), the primary §3.12 detector.
+# Verified 2026-08-12 on ruff 0.16.2: without preview, selecting PLR1702 emits
+# "has no effect because preview is not enabled" and silently checks nothing.
+preview = true
+
+[tool.ruff.lint]
+select = [
+    "E", "W",     # pycodestyle
+    "F",          # pyflakes
+    "I",          # isort                        -> §16.10 Import Formatting
+    "B",          # bugbear                      -> §16.1 mutable defaults (B006)
+    "UP",         # pyupgrade (modern idioms)    -> §14 Pythonic Idioms
+    "SIM",        # flake8-simplify              -> §3.12 nesting, §16.4 implicit false
+    "C4",         # comprehensions               -> §16.2 Comprehension Complexity
+    "C90",        # mccabe complexity            -> §3.12 Nesting Depth
+    "RET",        # flake8-return (guard clauses)-> §3.12, §3.3
+    "PTH",        # pathlib over os.path
+    "PL",         # pylint (PLR1702 nested blocks)-> §3.12 Nesting Depth
+    "RUF",        # ruff-specific
+]
+
+ignore = [
+    # §3.10 CONFLICT — SIM102 ("collapse nested if") misfires on the walrus
+    # guard pattern that §3.10 explicitly encourages, folding an assignment
+    # expression into an outer test and changing evaluation order.
+    # Upstream: https://github.com/astral-sh/ruff/issues/5471
+    # SIM102's flattening intent is already covered by PLR1702 + C901, which
+    # measure depth without rewriting walrus guards.
+    "collapsible-if",
+    # E501 line length is formatter territory, not lint noise.
+    "line-too-long",
+    # PLR2004 magic values: too noisy for a prompt/orchestration repo where
+    # literal thresholds in scripts are the point.
+    "magic-value-comparison",
+]
+
+[tool.ruff.lint.mccabe]
+# §3.12 Nesting Depth — complexity ceiling paired with max-nested-blocks.
+max-complexity = 10
+
+[tool.ruff.lint.pylint]
+# §3.12 Nesting Depth — four levels of nested blocks, matching the rule text.
+max-nested-blocks = 4
+# §3.4 Function Arguments (2 or Fewer) — 5 is the enforced hard ceiling;
+# the standard's stricter guidance stays a review-time judgment call.
+max-args = 5
+
+[tool.ruff.lint.per-file-ignores]
+# Tests legitimately need long bodies, many asserts, and fixture nesting.
+"**/test_*.py" = ["too-many-arguments", "too-many-statements", "complex-structure"]
+"tests/**" = ["too-many-arguments", "too-many-statements", "complex-structure"]
+# Seeded-defect eval fixtures — intentionally imperfect for scoring purposes.
+"tests/cr_eval_target.py" = ["ALL"]
+"tests/smoke_test_target.py" = ["ALL"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"

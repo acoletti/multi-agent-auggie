@@ -70,6 +70,7 @@ Phase 1 is split between the orchestrator (small, fixed reads) and a Retrieval A
    - `context_packages.full` → the **Full Context Package** for Phase 2
    - `context_packages.slim` → the **Slim Context Package** for Phases 3-4
    - `coding_standards_sections` → standards for context package additive merge
+   - `standards_verdict` → the deterministic AST check result from the retrieval agent's Step 8.5 (object, or `null` if no Python files changed or `code-inference-query` was unavailable — this arms, or leaves inactive, the Phase 4 standards hard gate; see `code-review/prompts/phase1-retrieval-agent.md` Step 8.5)
    - `session_id` → for blackboard artifact scoping
 
    If the retrieval agent call itself fails, fall back to running Phase 1 inline using the standard `/code-review-augment` command's Phase 1 procedure.
@@ -82,8 +83,9 @@ Phase 1 is split between the orchestrator (small, fixed reads) and a Retrieval A
    - `artifact_key: "context/full"`, `artifact_value`: the Full Context Package
    - `artifact_key: "context/slim"`, `artifact_value`: the Slim Context Package
    - `artifact_key: "context/standards"`, `artifact_value`: the coding standards sections
+   - `artifact_key: "context/standards_verdict"`, `artifact_value`: the `standards_verdict` object — **skip this store when `standards_verdict` is `null`** (non-Python diff or tool unavailable) and instead note inline that the Phase 4 standards gate is inactive for this run; do not store a null placeholder artifact.
 
-   All three calls can run in parallel. If any store fails, hold the artifact in context (current behavior) and add a warning.
+   All calls can run in parallel. If any store fails, hold the artifact in context (current behavior) and add a warning.
 
 Briefly inform the user: `Context gathered. Starting independent planning phase.`
 
@@ -225,12 +227,23 @@ Briefly inform the user: `Phase 3 complete: <N> debate responses finished. Synth
    - `{{phase_type}}`: `"synthesis"`
    - `{{agent_names}}`: `["synthesis"]`
    - `{{expected_artifacts}}`: all keys stored above
-   - `{{shared_artifacts}}`: `["phase3/normalized_deltas", "phase3/claude_debate", "phase3/implementer_debate", "phase3/augment_debate", "phase3/researcher_debate", "context/slim", "templates/synthesis"]`
+   - `{{shared_artifacts}}`: `["phase3/normalized_deltas", "phase3/claude_debate", "phase3/implementer_debate", "phase3/augment_debate", "phase3/researcher_debate", "context/slim", "templates/synthesis", "context/standards_verdict"]` — `context/standards_verdict` is conditionally stored in Phase 1 (skipped when `standards_verdict` was `null`); the broker MUST tolerate its absence from the manifest without treating it as a partial-status failure.
    - `{{per_agent_artifacts}}`: `[]`
 
 4. Parse the broker's manifest response:
    - **`status: "ok"`**: Read artifacts listed in the manifest via `review_read_artifact` and assemble the synthesis prompt.
    - **`status: "failed"`** or broker call fails: Fall back to inline prompt assembly using debate responses already held in context (current behavior).
+
+### Standards Hard Gate (orchestrator, before composing the synthesis prompt)
+
+Determine the gate state from the Phase 1 `context/standards_verdict` artifact (read it via `review_read_artifact` if not already held in context from the broker manifest): `flags.high_violation_density: true` arms the gate. This is the analogue of the editorial workflow's AI hard gate, with the same semantics — deterministic (AST, not LLM judgment), evaluated here by the orchestrator rather than delegated to the synthesis agent's judgment, and it **never aborts the workflow, re-spawns agents, or blocks the run**. It changes the shape of the output document only.
+
+When armed, build the **Blocked Standards list**: every violation in `flags.blocked_sections`, with its file, line, message, and suggestion (drawn from `standards_verdict.per_file`). Gate semantics for the synthesis agent: any recommendation that would preserve or introduce a listed violation MUST be excluded from the primary Implementation Roadmap (§IV) and moved to the `#### Blocked: Standards Violations` subsection beneath it, showing the detector's suggestion instead.
+
+Carry these facts into the prompt honestly:
+- Findings the detectors marked `info` (notably §3.10) are advisory and MUST NOT appear in the blocked list, even when the gate is armed.
+- Any unit reported as `syntax_error` is **unchecked, not clean** — say so explicitly rather than implying it passed.
+- If `context/standards_verdict` is absent (non-Python diff, or `code-inference-query` was unavailable in Phase 1), the gate is **inactive** — note this in the report rather than presenting the review as standards-verified. Do not treat "absent" the same as "armed: false with a clean verdict" — say explicitly which one occurred.
 
 ### Assemble and Spawn Synthesis Agent (1 subagent call)
 
@@ -242,6 +255,7 @@ Using the artifacts retrieved via the broker manifest, build the synthesis promp
 2. The Normalized Plan Delta Packet from the blackboard
 3. All available Phase 3 debate responses, labeled by agent name.
 4. The Slim Context Package
+5. If the standards gate is armed: the Blocked Standards list under a `## Standards Hard Gate (armed)` header, with the gate semantics from the paragraph above stated as a binding instruction to the synthesis agent
 
 Spawn 1 synthesis subagent invocation (use a general-purpose subagent). Description: `"Synthesis"`.
 

@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Inspect sub-agent transcripts in a Claude Code session for forbidden tool use."""
-import json
-import os
+
 import glob
+import json
+import pathlib
 import sys
 from collections import Counter
 
@@ -17,12 +18,12 @@ def is_forbidden(name):
 def main(subdir):
     rows = []
     for meta_path in sorted(glob.glob(f"{subdir}/*.meta.json")):
-        meta = json.load(open(meta_path))
+        meta = json.load(pathlib.Path(meta_path).open())
         desc = meta.get("description", "?")
         jl = meta_path.replace(".meta.json", ".jsonl")
         counts = Counter()
-        if os.path.exists(jl):
-            for line in open(jl):
+        if pathlib.Path(jl).exists():
+            for line in pathlib.Path(jl).open():
                 try:
                     obj = json.loads(line)
                 except Exception:

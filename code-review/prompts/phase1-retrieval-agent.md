@@ -37,6 +37,7 @@ Return exactly one JSON object with this schema:
     "slim": "string — assembled Slim Context Package markdown (~1.4-1.6K tokens)"
   },
   "coding_standards_sections": "string — relevant sections only",
+  "standards_verdict": "object | null — see Step 8.5. null if no Python files changed or code-inference-query unavailable",
   "warnings": ["string — non-fatal issues encountered"],
   "errors": ["string — missing required assets"],
   "metadata": {
@@ -56,6 +57,7 @@ Return exactly one JSON object with this schema:
 - `"ok"`: Both context packages assembled, no critical assets missing.
 - `"partial"`: Context packages present but some assets missing (external docs, corpus, standards). Workflow can proceed.
 - `"failed"`: Both context packages are empty. Only use this for terminal failures.
+- A `null` `standards_verdict` does NOT by itself downgrade `status` to `"partial"` — a non-Python diff or an unavailable `code-inference-query` tool is an expected, degradation-safe null, not a missing required asset. Only fold it into the `"partial"` calculus if it co-occurs with another genuinely missing asset.
 
 ## Retrieval Steps
 
@@ -203,6 +205,22 @@ Use `review_search_and_ask` first — combines retrieval and LLM reasoning in a 
 3. If `review_search_and_ask` errors or returns empty: fall back chain — `review_search_structured` first, then `review_search`, then direct `Read` of `coding-standards.md` as last resort.
 
 Query for relevant sections of `coding-standards.md` based on the user's request. For polyglot changes, issue one query per language touched and concatenate the results; do not collapse a multi-language change into a single Python-only query.
+
+### Step 8.5: Deterministic Standards Check (Python diffs only)
+
+This is the mechanical counterpart to Step 8's narrative retrieval — it produces the artifact that arms the orchestrator's Phase 4 standards hard gate. Unlike Step 8, this never runs a semantic query; it is an AST check plus a boundary validation.
+
+1. Derive the changed-`.py`-file list: parse `git_status` for lines whose path ends in `.py` (added `A`, modified `M`, or untracked `??`). If `file_paths` is non-empty, intersect with it; otherwise use the full changed-`.py` list from `git_status`.
+2. If the list is empty (no Python files touched): set `standards_verdict = null` and add a warning `"Deterministic standards check skipped — no Python files in this diff."`. Skip the rest of this step.
+3. For each changed `.py` file: read its current content with `Read` (this is one of the documented exemptions to the "no Read for source files" rule above — the file was modified/added this session, so Augment's index may lag). Call `mcp__code-inference-query__check_against_standards(code: <file text>, sections: unset)` — leaving `sections` unset runs every registered detector (§3 function length, §3.10 walrus opportunity, §3.12 nesting depth, §6 ambiguous names, §13 bare except, §16 mutable defaults, §16.2 comprehension complexity; requesting a parent section pulls in its subsections).
+4. Normalize each file's findings into `{"unit": "<path>", "violations": [{"section": ..., "message": ..., "line": ..., "severity": ...}, ...]}` and accumulate one entry per file.
+5. Call `mcp__code-inference-query__validate_boundary(payload, boundary: "standards_verdict")` once with the full accumulated array. Record the returned `flags.high_violation_density` and `flags.blocked_sections`.
+6. Set `standards_verdict = { "per_file": [<the accumulated array>], "flags": <the returned flags object> }`.
+
+Notes on scope and honesty:
+- **`info`-severity findings never gate.** §3.10 (walrus opportunity) is deliberately excluded from `GATING_SECTIONS` — it is advisory, never a blocked-section entry.
+- **A syntax error is not a pass.** If a detector reports a skipped rule with `reason_code: "syntax_error"`, mark that file's entry as unchecked, not clean, in `standards_verdict.per_file`.
+- **If `code-inference-query` is unavailable** (either MCP tool errors or is not connected): set `standards_verdict = null` and add a warning `"code-inference-query unavailable — Phase 4 standards gate inactive for this run."` Do not fail the overall retrieval pass over this — the gate degrades to inactive, the rest of Phase 1 proceeds normally.
 
 ### Step 9: Assemble Context Packages
 

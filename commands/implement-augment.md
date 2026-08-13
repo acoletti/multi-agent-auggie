@@ -10,6 +10,61 @@ $ARGUMENTS
 
 ---
 
+## Phase 0: Pre-flight
+
+Phase 0 runs in the orchestrator. No subagent calls.
+
+### Steps
+
+0. **Parse branch flags** from the implementation request (everything else is the free-text implementation request — strip recognized flags from it before Phase 1 uses it):
+   - `--branch <name>` (optional): create and use branch `<name>` in step 1.5 without prompting.
+   - `--stay` (optional flag): stay on the current branch without prompting. If the current branch is `main` or `master`, this REQUIRES `--yes-on-main` as well; otherwise abort with: `Refusing --stay on <branch> without --yes-on-main.`
+   - `--yes-on-main` (optional flag): non-interactive equivalent of the 'yes-on-main' retype confirmation. Only meaningful with `--stay`.
+
+   `--branch` and `--stay` are mutually exclusive — if both appear, abort with: `--branch and --stay are mutually exclusive.` These flags exist for non-interactive runs, where step 1.5's prompt would stall the session; interactive runs can ignore them and use the prompt.
+
+1. **Verify clean working tree.** Run `git status --porcelain` via `launch-process`. If output is non-empty, abort with: `Working tree is dirty. Run git status, stash or commit, then retry.`
+
+1.5. **Branch hygiene.** Run `git branch --show-current` via `launch-process` to capture the current branch. Derive a suggested branch name from the request: `feature/<slug>`, where `<slug>` is 2-5 lowercase hyphenated words from the feature description (e.g. `feature/sqlite-note-index`).
+
+   Non-interactive resolution first (no prompt is shown when any of these apply):
+   - `--branch <name>` given → run `git checkout -b <name>` via `launch-process`; done.
+   - `--stay` given (with `--yes-on-main` if on `main`/`master`) → stay; done.
+   - The request text itself names a branch explicitly → treat as `--branch`.
+
+   Otherwise, surface the choice as a direct question to the user (do not use a structured question tool — ask in plain text, matching this file's Phase 3 convention):
+   ```
+   Current branch: <current>
+   Recommended new branch: feature/<slug>
+   Options:
+     [c]reate this branch (default)
+     [s]tay on current branch (commits to current)
+     [n]ame — provide a custom branch name
+   ```
+   - `[c]`: run `git checkout -b feature/<slug>` via `launch-process`. Use this as the run's branch.
+   - `[n]`: ask for the name, then run `git checkout -b <name>` via `launch-process`.
+   - `[s]`: stay on the current branch. If the current branch is `main` or `master`, require explicit retype confirmation: `Type 'yes-on-main' to commit on main:`. Anything else aborts.
+
+   Skip this step entirely when the repository has no commits yet (`git rev-parse HEAD` fails via `launch-process`) — branch creation is meaningless on an unborn HEAD; note it and continue.
+
+2. **Acquire lockfile (re-entrancy guard).** Compute the workspace hash via `launch-process`:
+   ```
+   echo "<workspace_root>" | shasum -a 256 | head -c 16
+   ```
+   Lockfile path: `~/.cache/code-review-implement/<hash>.lock`. Create the parent directory if needed (`mkdir -p`, via `launch-process`).
+   - If the lockfile exists: read the recorded PID. If `kill -0 <pid>` succeeds, abort with: `Another implementer is running for this workspace (PID <pid>). Wait or kill it.`
+   - If the PID is no longer running, log `Stale lockfile from PID <pid> — removing.` and remove it.
+   - Create the lockfile and write the current process's PID into it.
+   - This harness does not keep a shell trap alive across separate `launch-process` calls — each call is a fresh subshell, so a trap registered here would not fire when the workflow later exits. Do not describe or rely on one. The lockfile MUST be removed explicitly instead: Phase 4's Setup already writes its own PID to this same path (for the `failure-tracker.py` self-skip) and its Teardown already removes it, so that existing step also covers this lockfile's cleanup — no separate teardown needs to be added.
+
+   Using the same lock path as `/code-review-implement-augment` is intentional — both workflows guard against concurrent runs on the same workspace.
+
+### Status Update
+After Phase 0 completes, inform the user:
+> Pre-flight complete. Starting context bundle.
+
+---
+
 ## Phase 1: Context Bundle
 
 ### Steps
@@ -86,7 +141,7 @@ This phase reuses the standards harness from `/code-review-implement-augment` Ph
 ### Setup (once, before unit loop)
 
 1. Read the validator prompt template (gold harness — do not recreate) via the `view` tool: `~/.augment/code-review/prompts/implement-standards-validator.md`. This template defines the validator's fixed JSON return contract (`PASS` / `PASS_WITH_WARNINGS` / `FAIL` / `SKIP`), its tool budget (≤12 calls, ≤5 distinct tool types), and its §1–§18 + §A–§E coverage.
-2. Create the failure-tracker lockfile so the global `failure-tracker.py` hook self-skips during this phase's str-replace-editor/save-file loop. Compute path: `~/.cache/code-review-implement/<sha256(workspace_root)[:16]>.lock` (sha256 of the current working directory's absolute path, first 16 hex chars). Write the current orchestrator PID to it. Register a cleanup that removes the lockfile when Phase 4 ends (success, abort, or interrupt).
+2. **Lockfile already held from Phase 0.** Phase 0 Step 2 already created `~/.cache/code-review-implement/<sha256(workspace_root)[:16]>.lock` with the orchestrator's PID, and the global `failure-tracker.py` hook self-skips during this phase's str-replace-editor/save-file loop because that lockfile is present. Do NOT re-create or re-write it here — doing so would race harmlessly against your own PID but is redundant. Removal happens once, in Teardown below.
 3. Decompose the chosen Implementation Plan into **units** — one unit per logical change (typically one file, one function, or one small feature slice). 1–6 units is typical. If the plan implies more than 12 units, abort with a status update: the request is too large for one `/implement-augment` invocation; suggest splitting.
 
 ### Per-unit loop (sequential, NOT parallel)

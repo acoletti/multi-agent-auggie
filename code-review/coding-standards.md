@@ -8,7 +8,7 @@
 >
 > **For code review agents**: Evaluate the proposed change against each section below. Flag violations by section number (e.g. "Violates §3.2 — function exceeds 40 LOC"). The debate round must include a standards-compliance check. Reference the code inference corpus using shorthand: `CC-Py §Variables.3` (Clean Code Python), `FP2e §Descriptors` (Fluent Python 2e), `DP-Py §Strategy` (Design Patterns Python), `Google §2.7` (Google Python Style Guide).
 >
-> **Tag-scoped retrieval**: corpus sections are also machine-tagged to this doc's own §-numbers (a starting set, not exhaustive) — call `mcp__code-inference-query__find_exemplars(standard_section="§6")` to pull exemplars for a specific section directly, instead of guessing a natural-language query. `mcp__code-inference-query__check_against_standards` runs a small set of mechanical AST checks (§3, §6, §13, §16) as a cheap pre-filter; it never overrides the narrative judgment this document's rules require.
+> **Tag-scoped retrieval**: corpus sections are also machine-tagged to this doc's own §-numbers (a starting set, not exhaustive) — call `mcp__code-inference-query__find_exemplars(standard_section="§6")` to pull exemplars for a specific section directly, instead of guessing a natural-language query. `mcp__code-inference-query__check_against_standards` runs a small set of mechanical AST checks (§3 function length, §3.10 walrus opportunity, §3.12 nesting depth, §6 ambiguous names, §13 bare except, §16 mutable defaults, §16.2 comprehension complexity) as a cheap pre-filter; requesting a parent section also runs its subsections. It never overrides the narrative judgment this document's rules require. In `/code-review-augment`, its gating-severity findings arm the Phase 4 standards hard gate; `info`-severity findings (§3.10) stay advisory.
 
 ---
 
@@ -68,8 +68,7 @@ def send_notification(
     payload: NotificationPayload,
     formatter: PayloadFormatter | None = None,
     retry_policy: RetryPolicy | None = None,
-) -> NotificationResult:
-    ...
+) -> NotificationResult: ...
 ```
 
 ### §3.2 Function Size
@@ -101,6 +100,7 @@ If a function filters AND acts, split it.
 def get_active_clients(clients):
     return [c for c in clients if c.active]
 
+
 def email_clients(clients):
     for client in get_active_clients(clients):
         email(client)
@@ -110,6 +110,7 @@ def email_clients(clients):
 ```python
 def active_clients(clients):
     return (c for c in clients if c.active)
+
 
 def email_clients(clients):
     for client in active_clients(clients):
@@ -139,14 +140,13 @@ class MenuConfig:
     button_text: str
     cancellable: bool = False
 
-def create_menu(config: MenuConfig):
-    ...
+
+def create_menu(config: MenuConfig): ...
 ```
 
 **NOT THIS:**
 ```python
-def create_menu(title, body, button_text, cancellable):
-    ...
+def create_menu(title, body, button_text, cancellable): ...
 ```
 
 ### §3.5 No Boolean Flag Parameters
@@ -159,6 +159,7 @@ A boolean parameter means the function has two code paths — split it.
 ```python
 def create_file(name):
     Path(name).touch()
+
 
 def create_temp_file(name):
     (Path(gettempdir()) / name).touch()
@@ -192,7 +193,7 @@ def parse_document(code):
 ```python
 def parse_document(code):
     regexes = [...]
-    statements = code.split('\n')
+    statements = code.split("\n")
     tokens = []
     for regex in regexes:
         for statement in statements:
@@ -214,6 +215,7 @@ Do not add base classes, protocols, or ABCs unless there are 2+ concrete impleme
 class BaseProcessor(ABC):
     @abstractmethod
     def process(self, data): ...
+
 
 class ConcreteProcessor(BaseProcessor):  # the only implementation
     def process(self, data): ...
@@ -306,9 +308,9 @@ class Employee:
     experience: float
     github_link: str
 
+
 def get_employee_list(employees):
-    return [{"experience": e.experience, "github_link": e.github_link}
-            for e in employees]
+    return [{"experience": e.experience, "github_link": e.github_link} for e in employees]
 ```
 
 **NOT THIS** — near-identical `Developer` and `Manager` classes with duplicate list functions:
@@ -317,13 +319,64 @@ class Developer:
     experience: float
     github_link: str
 
+
 class Manager:
     experience: float
     github_link: str
 
+
 def get_developer_list(developers): ...  # same logic
-def get_manager_list(managers): ...      # same logic
+def get_manager_list(managers): ...  # same logic
 ```
+
+### §3.12 Nesting Depth
+
+*(Ref: CC §Functions — "functions should not be large enough to hold nested structures"; Google §2.7)*
+
+Function bodies MUST NOT exceed **four levels** of nested blocks. The function
+body itself is level zero; each `if`, `for`, `while`, `with`, `try`, or `match`
+adds one. Deep nesting is the structural symptom whose usual causes already have
+rules: unguarded edge cases (§3.3), mixed abstraction levels (§3.6), and
+if/else chains that should be comprehensions (§16.2) or a walrus guard (§3.10).
+
+Prefer, in order: **guard clauses** that return early, **extraction** of the
+inner block into a named function, then **comprehensions** or `any()`/`all()`
+for the filter-and-collect shape.
+
+**DO THIS** — guard clauses keep the body flat:
+```python
+def process(order):
+    if order is None:
+        return None
+    if not order.items:
+        return None
+    if (customer := lookup(order.customer_id)) is None:
+        return None
+    return [charge(item, customer) for item in order.items if item.billable]
+```
+
+**NOT THIS** — five levels for the same logic:
+```python
+def process(order):
+    if order is not None:
+        if order.items:
+            customer = lookup(order.customer_id)
+            if customer is not None:
+                results = []
+                for item in order.items:
+                    if item.billable:
+                        results.append(charge(item, customer))
+                return results
+    return None
+```
+
+**Exemptions.** Depth from `try`/`except` required for genuine resource cleanup
+(§16.8), and `match` statements whose arms are flat, do not count toward the
+limit — both are dispatch structures, not control-flow nesting.
+
+**Mechanical enforcement.** Ruff `PLR1702` (`max-nested-blocks = 4`) and `C901`
+complexity flag this class in CI; `mcp__code-inference-query__check_against_standards`
+detects it as §3.12 at review time.
 
 ---
 
@@ -397,11 +450,13 @@ A class should have only one reason to change.
 def get_version(pkg_name):
     return metadata.version(pkg_name)
 
+
 class VersionCommentElement:
     def __init__(self, version):
         self.version = version
+
     def render(self):
-        print(f'<!-- Version: {self.version} -->')
+        print(f"<!-- Version: {self.version} -->")
 ```
 
 **NOT THIS** — class that retrieves AND renders:
@@ -409,8 +464,9 @@ class VersionCommentElement:
 class VersionCommentElement:
     def get_version(self):
         return metadata.version("pip")
+
     def render(self):
-        print(f'<!-- Version: {self.get_version()} -->')
+        print(f"<!-- Version: {self.get_version()} -->")
 ```
 
 ### §4.8 Open/Closed Principle
@@ -423,15 +479,18 @@ Design classes so new behavior is added by extension (subclasses, mixins), not m
 ```python
 class View:
     content_type = "text/plain"
+
     def render_body(self):
         return "Welcome to my web site"
+
     def get(self, request):
-        return Response(status=200, content_type=self.content_type,
-                       body=self.render_body())
+        return Response(status=200, content_type=self.content_type, body=self.render_body())
+
 
 class TemplateView(View):
     content_type = "text/html"
     template_file = "index.html"
+
     def render_body(self):
         with open(self.template_file) as f:
             return f.read()
@@ -442,7 +501,7 @@ class TemplateView(View):
 class TemplateView(View):
     def get(self, request):
         with open("index.html") as f:
-            return Response(status=200, content_type='text/html', body=f.read())
+            return Response(status=200, content_type="text/html", body=f.read())
 ```
 
 ### §4.9 Dependency Inversion
@@ -457,7 +516,8 @@ class Echo:
     def write(self, value):
         return value
 
-writer = csv.writer(Echo(), delimiter=';')
+
+writer = csv.writer(Echo(), delimiter=";")
 return StreamingHttpResponse(
     (writer.writerow(row) for row in rows),
     content_type="text/csv",
@@ -492,6 +552,7 @@ class LLMConfig:
     model: str
     temperature: float
     max_tokens: int
+
 
 class LLMFacade:
     def __init__(self, config: LLMConfig):
@@ -800,14 +861,15 @@ def _parse_flags(raw) -> dict[str, bool]: ...
 
 ```python
 # No hints needed — names are self-documenting
-def deactivate_user(user):
-    ...
+def deactivate_user(user): ...
 
-def get_user_by_email(email, users):
-    ...
+
+def get_user_by_email(email, users): ...
+
 
 def _normalize_email(raw):
     return raw.strip().lower()
+
 
 def test_user_can_login():
     user = create_user("alice")
@@ -893,8 +955,7 @@ Every bug fix must include a test named after the bug.
 
 **DO THIS:**
 ```python
-def test_pagination_does_not_skip_last_item_when_count_is_exact_multiple():
-    ...
+def test_pagination_does_not_skip_last_item_when_count_is_exact_multiple(): ...
 ```
 
 ### §8.4 No New Test Infrastructure
@@ -1017,12 +1078,14 @@ def split_name(name):
     first, last = name.split()
     return first, last
 
+
 first, last = split_name("Ryan McDermott")
 ```
 
 **NOT THIS** — mutating module-level state:
 ```python
 fullname = "Ryan McDermott"
+
 
 def split_into_first_and_last_name() -> None:
     global fullname
@@ -1038,6 +1101,7 @@ class InsufficientFundsError(Exception):
         self.balance = balance
         self.amount = amount
         super().__init__(f"Cannot withdraw {amount}: balance is {balance}")
+
 
 def withdraw(amount):
     if amount > self.balance:
@@ -1092,6 +1156,8 @@ class Person:
 **NOT THIS** — mutating a global string:
 ```python
 fullname = "Ryan McDermott"
+
+
 def split_into_first_and_last_name():
     global fullname
     fullname = fullname.split()
@@ -1112,17 +1178,18 @@ Implement `__len__` and `__getitem__` to get iteration, slicing, `in`, and `sort
 **DO THIS:**
 ```python
 class FrenchDeck:
-    ranks = [str(n) for n in range(2, 11)] + list('JQKA')
-    suits = 'spades diamonds clubs hearts'.split()
+    ranks = [str(n) for n in range(2, 11)] + list("JQKA")
+    suits = "spades diamonds clubs hearts".split()
 
     def __init__(self):
-        self._cards = [Card(rank, suit) for suit in self.suits
-                                        for rank in self.ranks]
+        self._cards = [Card(rank, suit) for suit in self.suits for rank in self.ranks]
+
     def __len__(self):
         return len(self._cards)
 
     def __getitem__(self, position):
         return self._cards[position]
+
 
 # Now you get for free: len(deck), deck[0], deck[-1],
 # for card in deck:, Card('Q','hearts') in deck, sorted(deck)
@@ -1139,7 +1206,7 @@ Every class should have a useful `__repr__` for debugging.
 **DO THIS:**
 ```python
 def __repr__(self):
-    return f'Vector({self.x!r}, {self.y!r})'
+    return f"Vector({self.x!r}, {self.y!r})"
 ```
 
 **NOT THIS** — relying on default `<Vector object at 0x...>`.
@@ -1158,9 +1225,9 @@ class Coordinate:
     lon: float
 
     def __str__(self):
-        ns = 'N' if self.lat >= 0 else 'S'
-        we = 'E' if self.lon >= 0 else 'W'
-        return f'{abs(self.lat):.1f}°{ns}, {abs(self.lon):.1f}°{we}'
+        ns = "N" if self.lat >= 0 else "S"
+        we = "E" if self.lon >= 0 else "W"
+        return f"{abs(self.lat):.1f}°{ns}, {abs(self.lon):.1f}°{we}"
 ```
 
 ### §14.4 Use `field(default_factory=...)` for Mutable Defaults
@@ -1204,6 +1271,7 @@ def __iter__(self):
 ```python
 import itertools
 
+
 def aritprog_gen(begin, step, end=None):
     first = type(begin + step)(begin)
     ap_gen = itertools.count(first, step)
@@ -1244,15 +1312,17 @@ If the same validation logic applies to multiple attributes, use a descriptor.
 class Quantity(Validated):
     def validate(self, name, value):
         if value <= 0:
-            raise ValueError(f'{name} must be > 0')
+            raise ValueError(f"{name} must be > 0")
         return value
+
 
 class NonBlank(Validated):
     def validate(self, name, value):
         value = value.strip()
         if not value:
-            raise ValueError(f'{name} cannot be blank')
+            raise ValueError(f"{name} cannot be blank")
         return value
+
 
 class LineItem:
     description = NonBlank()
@@ -1285,12 +1355,12 @@ class LookingGlass:
     def __enter__(self):
         self.original_write = sys.stdout.write
         sys.stdout.write = self.reverse_write
-        return 'JABBERWOCKY'
+        return "JABBERWOCKY"
 
     def __exit__(self, exc_type, exc_value, traceback):
         sys.stdout.write = self.original_write
         if exc_type is ZeroDivisionError:
-            print('Please DO NOT divide by zero!')
+            print("Please DO NOT divide by zero!")
             return True  # suppress the exception
 ```
 
@@ -1306,8 +1376,10 @@ class Loadable(Protocol):
     @classmethod
     def load(cls, name: str) -> Self: ...
 
+
 class Saveable(Protocol):
     def save(self) -> None: ...
+
 
 class PDFDocument(Loadable):
     # only implement what you actually need
@@ -1342,6 +1414,7 @@ def __add__(self, other):
     except TypeError:
         return NotImplemented
 
+
 def __radd__(self, other):
     return self + other
 ```
@@ -1363,6 +1436,7 @@ Selection test: if you cannot name 2+ concrete implementations that exist today,
 class Scorer(Protocol):
     def score(self, item: Item) -> float: ...
 
+
 class WeightedScorer(ABC):
     @abstractmethod
     def raw_score(self, item: Item) -> float: ...
@@ -1376,6 +1450,7 @@ class WeightedScorer(ABC):
 class BaseScorer(ABC):
     @abstractmethod
     def score(self, item: Item) -> float: ...
+
 
 class SimpleScorer(BaseScorer):  # the only implementation; no shared logic
     def score(self, item: Item) -> float:
@@ -1393,7 +1468,7 @@ Cross-ref: §7.6 (structural subtyping), §3.7 (2+ implementations rule), §14.9
 ### §15.1 Omit When Obvious
 
 ```python
-def is_valid_email(email: str) -> bool: ...      # no docstring needed
+def is_valid_email(email: str) -> bool: ...  # no docstring needed
 def calculate_tax(amount: float, rate: float) -> float: ...  # no docstring needed
 ```
 
@@ -1450,8 +1525,7 @@ def append_to(element, target=None):
 
 **ALSO OK** — immutable defaults:
 ```python
-def process_items(items: Sequence = ()):
-    ...
+def process_items(items: Sequence = ()): ...
 ```
 
 **NOT THIS:**
@@ -1494,14 +1568,7 @@ result = [(x, y) for x in range(10) for y in range(5) if x * y > 10]
 
 **NOT THIS** — triple-nested comprehension:
 ```python
-return (
-    (x, y, z)
-    for x in range(5)
-    for y in range(5)
-    if x != y
-    for z in range(5)
-    if y != z
-)
+return ((x, y, z) for x in range(5) for y in range(5) if x != y for z in range(5) if y != z)
 ```
 
 ### §16.3 Use Default Iterators and Operators
@@ -1512,16 +1579,22 @@ Use built-in iteration protocols directly. Don't call methods that duplicate wha
 
 **DO THIS:**
 ```python
-for key in adict: ...
-if obj in alist: ...
-for line in afile: ...
-for k, v in adict.items(): ...
+for key in adict:
+    ...
+if obj in alist:
+    ...
+for line in afile:
+    ...
+for k, v in adict.items():
+    ...
 ```
 
 **NOT THIS:**
 ```python
-for key in adict.keys(): ...
-for line in afile.readlines(): ...
+for key in adict.keys():
+    ...
+for line in afile.readlines():
+    ...
 ```
 
 ### §16.4 Use Implicit False
@@ -1533,7 +1606,7 @@ Use Python's truthiness rules. Empty containers, `None`, `0`, and `""` are all f
 **DO THIS:**
 ```python
 if not users:
-    print('no users')
+    print("no users")
 
 if foo is None:
     foo = default_value
@@ -1545,7 +1618,7 @@ if not name:
 **NOT THIS:**
 ```python
 if len(users) == 0:
-    print('no users')
+    print("no users")
 
 if foo == None:  # use `is None`, not `==`
     foo = default_value
@@ -1568,24 +1641,24 @@ Use f-strings, `%` formatting, or `.format()`. Never use `+` for string formatti
 
 **DO THIS:**
 ```python
-greeting = f'Hello, {name}! You have {count} messages.'
+greeting = f"Hello, {name}! You have {count} messages."
 ```
 
 **NOT THIS:**
 ```python
-greeting = 'Hello, ' + name + '! You have ' + str(count) + ' messages.'
+greeting = "Hello, " + name + "! You have " + str(count) + " messages."
 ```
 
 **NOT THIS** — string concatenation in a loop (quadratic time):
 ```python
-result = ''
+result = ""
 for item in items:
-    result += f'<li>{item}</li>'  # O(n²)
+    result += f"<li>{item}</li>"  # O(n²)
 ```
 
 **DO THIS** — join for loop accumulation:
 ```python
-result = ''.join(f'<li>{item}</li>' for item in items)
+result = "".join(f"<li>{item}</li>" for item in items)
 ```
 
 ### §16.6 Logging Format Strings
@@ -1596,12 +1669,12 @@ Use `%`-style formatting in logging calls, not f-strings. Loggers can defer stri
 
 **DO THIS:**
 ```python
-logger.info('Processing %d items for user %s', count, user_id)
+logger.info("Processing %d items for user %s", count, user_id)
 ```
 
 **NOT THIS:**
 ```python
-logger.info(f'Processing {count} items for user {user_id}')
+logger.info(f"Processing {count} items for user {user_id}")
 ```
 
 ### §16.7 No Assert for Validation
@@ -1614,13 +1687,13 @@ Do not use `assert` for runtime validation. Asserts can be stripped with `python
 ```python
 def set_port(port: int) -> None:
     if port < 1024:
-        raise ValueError(f'Port must be >= 1024, got {port}')
+        raise ValueError(f"Port must be >= 1024, got {port}")
 ```
 
 **NOT THIS:**
 ```python
 def set_port(port: int) -> None:
-    assert port >= 1024, 'Port must be >= 1024'  # stripped by python -O
+    assert port >= 1024, "Port must be >= 1024"  # stripped by python -O
 ```
 
 ### §16.8 Resource Cleanup with Context Managers
@@ -1631,7 +1704,7 @@ Always use `with` statements for files, sockets, database connections, and any r
 
 **DO THIS:**
 ```python
-with open('data.txt') as f:
+with open("data.txt") as f:
     for line in f:
         process(line)
 ```
@@ -1646,7 +1719,7 @@ with contextlib.closing(legacy_connection()) as conn:
 
 **NOT THIS:**
 ```python
-f = open('data.txt')
+f = open("data.txt")
 for line in f:
     process(line)
 f.close()  # never reached if process() raises
@@ -1662,6 +1735,7 @@ Module-level mutable state breaks encapsulation and makes testing difficult. Use
 ```python
 MAX_RETRIES = 3  # immutable constant — fine at module level
 
+
 class Config:
     def __init__(self):
         self.retries = MAX_RETRIES
@@ -1669,10 +1743,11 @@ class Config:
 
 **NOT THIS:**
 ```python
-config = {'retries': 3}  # mutable global — any module can modify it
+config = {"retries": 3}  # mutable global — any module can modify it
+
 
 def get_retries():
-    return config['retries']
+    return config["retries"]
 ```
 
 ### §16.10 Import Formatting
@@ -1715,6 +1790,7 @@ class LLMSettings(BaseSettings):
     temperature: float = 0.7
     max_tokens: int = 4096
     model_config = SettingsConfigDict(env_prefix="LLM_")
+
 
 SYSTEM_PROMPT = Path("prompts/analyst.md").read_text()
 ```
